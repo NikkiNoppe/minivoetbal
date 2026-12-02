@@ -160,6 +160,8 @@ export const useMatchFormState = (match: MatchFormData) => {
     getAwayTeamSelectionsWithCards,
     homePlayersDirty,
     awayPlayersDirty,
+    markHomePlayersDirty: () => setHomePlayersDirty(true),
+    markAwayPlayersDirty: () => setAwayPlayersDirty(true),
     suppressDirtyRef
   };
 };

@@ -7,7 +7,8 @@ export type MatchFormCardType = "yellow" | "double_yellow" | "red";
 export interface MatchFormCardItem {
   team: MatchFormTeamKey | "";
   playerId: number | null;
-  cardType: MatchFormCardType;
+  /** Leeg tot type expliciet gekozen is (voorkomt auto-commit op default geel). */
+  cardType: MatchFormCardType | "";
 }
 
 export interface MatchFormSavedCard {

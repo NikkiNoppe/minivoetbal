@@ -1,5 +1,5 @@
 import React from "react";
-import { Loader2, Plus, Save, Trash2, X } from "lucide-react";
+import { Plus, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { CardContent } from "@/components/ui/card";
@@ -45,12 +45,10 @@ export interface MatchFormCardsSectionProps {
   cardItems: MatchFormCardItem[];
   savedCards: MatchFormSavedCard[];
   playersByTeam: MatchFormPlayersByTeam;
-  isSavingCards: boolean;
   onAddCardItem: () => void;
   onUpdateCardItem: (index: number, field: keyof MatchFormCardItem, value: string | number | null) => void;
   onClearCardItems: () => void;
   onRemoveCardItem: (index: number) => void;
-  onSaveCardItems: () => void;
   onRemoveSavedCard: (index: number) => void;
 }
 
@@ -65,12 +63,10 @@ export function MatchFormCardsSection({
   cardItems,
   savedCards,
   playersByTeam,
-  isSavingCards,
   onAddCardItem,
   onUpdateCardItem,
   onClearCardItems,
   onRemoveCardItem,
-  onSaveCardItems,
   onRemoveSavedCard,
 }: MatchFormCardsSectionProps) {
   if (!showRefereeFields) return null;
@@ -122,7 +118,7 @@ export function MatchFormCardsSection({
                           : item.team === "away"
                             ? playersByTeam.away
                             : [];
-                      const isValid = item.team && item.playerId && item.cardType;
+                      const isValid = Boolean(item.team && item.playerId && item.cardType);
 
                       return (
                         <div
@@ -134,7 +130,7 @@ export function MatchFormCardsSection({
                               : "border-border bg-muted/50",
                           )}
                         >
-                          {canEdit && isValid && (
+                          {canEdit && (
                             <Button
                               type="button"
                               variant="unstyled"
@@ -150,13 +146,13 @@ export function MatchFormCardsSection({
                             <div className="space-y-0.5">
                               <Label className="text-xs font-medium">Team</Label>
                               <Select
-                                value={item.team}
+                                value={item.team || undefined}
                                 onValueChange={(v) =>
                                   onUpdateCardItem(idx, "team", v as MatchFormTeamKey)
                                 }
                                 disabled={!canEdit}
                               >
-                                <SelectTrigger className="dropdown-login-style h-8 w-full text-sm">
+                                <SelectTrigger className="dropdown-login-style h-8 w-full min-h-[44px] text-sm">
                                   <SelectValue placeholder="Selecteer team" />
                                 </SelectTrigger>
                                 <SelectContent className="dropdown-content-login-style z-50">
@@ -179,7 +175,7 @@ export function MatchFormCardsSection({
                                 }
                                 disabled={!canEdit || !item.team}
                               >
-                                <SelectTrigger className="dropdown-login-style h-8 w-full text-sm">
+                                <SelectTrigger className="dropdown-login-style h-8 w-full min-h-[44px] text-sm">
                                   <SelectValue
                                     placeholder={!item.team ? "Eerst team kiezen" : "Selecteer speler"}
                                   />
@@ -202,12 +198,12 @@ export function MatchFormCardsSection({
                             <div className="space-y-0.5">
                               <Label className="text-xs font-medium">Type kaart</Label>
                               <Select
-                                value={item.cardType}
+                                value={item.cardType || undefined}
                                 onValueChange={(v) => onUpdateCardItem(idx, "cardType", v)}
                                 disabled={!canEdit}
                               >
-                                <SelectTrigger className="dropdown-login-style h-8 w-full text-sm">
-                                  <SelectValue />
+                                <SelectTrigger className="dropdown-login-style h-8 w-full min-h-[44px] text-sm">
+                                  <SelectValue placeholder="Selecteer type" />
                                 </SelectTrigger>
                                 <SelectContent className="dropdown-content-login-style z-50">
                                   {MATCH_FORM_CARD_OPTIONS.map((opt) => (
@@ -231,36 +227,16 @@ export function MatchFormCardsSection({
                     })}
                   </div>
 
-                  <div className="flex flex-col items-stretch justify-between gap-2 border-t border-border pt-1.5 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="border-t border-border pt-1.5">
                     <Button
                       onClick={onAddCardItem}
                       variant="outline"
                       size="sm"
-                      className="btn btn--secondary h-8 w-full px-3 sm:w-auto"
+                      className="btn btn--secondary h-8 w-full min-h-[44px] px-3 sm:w-auto"
                       disabled={!canEdit}
                     >
                       <Plus className="mr-1.5 h-3.5 w-3.5" />
                       Nog een kaart
-                    </Button>
-                    <Button
-                      onClick={onSaveCardItems}
-                      className="btn btn--primary h-8 w-full px-4 sm:w-auto"
-                      disabled={
-                        isSavingCards ||
-                        cardItems.every((item) => !item.team || !item.playerId || !item.cardType)
-                      }
-                    >
-                      {isSavingCards ? (
-                        <>
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                          Opslaan...
-                        </>
-                      ) : (
-                        <>
-                          <Save className="mr-1.5 h-3.5 w-3.5" />
-                          Kaarten opslaan
-                        </>
-                      )}
                     </Button>
                   </div>
                 </div>
@@ -268,7 +244,10 @@ export function MatchFormCardsSection({
 
               {cardItems.length === 0 && canEdit && (
                 <div className="pt-1.5">
-                  <Button onClick={onAddCardItem} className="btn btn--secondary h-8 w-full px-3">
+                  <Button
+                    onClick={onAddCardItem}
+                    className="btn btn--secondary h-8 w-full min-h-[44px] px-3"
+                  >
                     <Plus className="mr-1.5 h-3.5 w-3.5" />
                     Kaart toevoegen
                   </Button>
@@ -278,7 +257,7 @@ export function MatchFormCardsSection({
               {savedCards.length > 0 && (
                 <div className="space-y-3">
                   <div className="flex items-center gap-2 border-t border-border pt-2">
-                    <span className="text-sm font-semibold text-foreground">Opgeslagen kaarten</span>
+                    <span className="text-sm font-semibold text-foreground">Toegevoegde kaarten</span>
                     <span className="rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-xs font-medium text-muted-foreground text-primary">
                       {savedCards.length} {savedCards.length === 1 ? "kaart" : "kaarten"}
                     </span>
@@ -312,7 +291,7 @@ export function MatchFormCardsSection({
                                 iconBgClass,
                               )}
                             >
-                              <MatchesCardIcon type={card.cardType as MatchFormCardItem["cardType"]} size={20} />
+                              <MatchesCardIcon type={card.cardType as "yellow" | "double_yellow" | "red"} size={20} />
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="mb-1 flex flex-wrap items-center gap-2">

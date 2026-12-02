@@ -126,6 +126,8 @@ export const WedstrijdformulierModal: React.FC<WedstrijdformulierModalProps> = (
     getAwayTeamSelectionsWithCards,
     homePlayersDirty,
     awayPlayersDirty,
+    markHomePlayersDirty,
+    markAwayPlayersDirty,
     suppressDirtyRef
   } = useMatchFormState(match);
 
@@ -157,7 +159,6 @@ export const WedstrijdformulierModal: React.FC<WedstrijdformulierModalProps> = (
   
   // Card management state (from MatchesRefereeCardsSection)
   const [cardItems, setCardItems] = useState<MatchFormCardItem[]>([]);
-  const [isSavingCards, setIsSavingCards] = useState(false);
   const [savedCards, setSavedCards] = useState<MatchFormSavedCard[]>([]);
   const [isLoadingCards, setIsLoadingCards] = useState(true);
 
@@ -965,17 +966,12 @@ export const WedstrijdformulierModal: React.FC<WedstrijdformulierModalProps> = (
 
   const addCardItem = useCallback(() => {
     setIsKaartenOpen(true);
-    setCardItems(prev => [...prev, { team: "", playerId: null, cardType: "yellow" }]);
-  }, []);
-
-  const updateCardItem = useCallback((index: number, field: keyof MatchFormCardItem, value: MatchFormCardItem[keyof MatchFormCardItem]) => {
-    setCardItems(prev => prev.map((it, i) => i === index ? { ...it, [field]: value, ...(field === "team" ? { playerId: null } : {}) } : it));
+    setCardItems(prev => [...prev, { team: "", playerId: null, cardType: "" }]);
   }, []);
 
   const removeCardItem = useCallback((index: number) => {
     setCardItems(prev => prev.filter((_, i) => i !== index));
   }, []);
-
 
   const userRole = useMemo(() => (isAdmin ? "admin" : isReferee ? "referee" : "player_manager"), [isAdmin, isReferee]);
 
@@ -1050,40 +1046,68 @@ export const WedstrijdformulierModal: React.FC<WedstrijdformulierModalProps> = (
     }));
   }, [setPlayerCards]);
 
-  const saveCardItems = useCallback(async () => {
-    setIsSavingCards(true);
-    try {
-      let saved = 0;
-      const sessionAdds: MatchFormSavedCard[] = [];
-      for (const it of cardItems) {
-        if (it.team && it.playerId && it.cardType) {
-          handleCardChange(it.playerId, it.cardType);
-          saved++;
-          const list = it.team === "home" ? playersByTeam.home : playersByTeam.away;
-          const sel = list.find(s => s.playerId === it.playerId);
-          sessionAdds.push({ 
-            team: it.team as MatchFormTeamKey, 
-            playerName: sel?.playerName || `Speler #${it.playerId}`, 
-            cardType: it.cardType,
-            playerId: it.playerId
-          });
+  const commitCompleteCardItem = useCallback(
+    (item: MatchFormCardItem) => {
+      if (!item.team || !item.playerId || !item.cardType) return;
+
+      handleCardChange(item.playerId, item.cardType);
+      if (item.team === "home") markHomePlayersDirty();
+      else markAwayPlayersDirty();
+
+      const list = item.team === "home" ? playersByTeam.home : playersByTeam.away;
+      const sel = list.find((s) => s.playerId === item.playerId);
+      const saved: MatchFormSavedCard = {
+        team: item.team,
+        playerName: sel?.playerName || `Speler #${item.playerId}`,
+        cardType: item.cardType,
+        playerId: item.playerId,
+      };
+
+      setSavedCards((prev) => {
+        const withoutDup = prev.filter((c) => c.playerId !== item.playerId);
+        return [saved, ...withoutDup].slice(0, 20);
+      });
+      setCardItems((prev) =>
+        prev.filter(
+          (it) =>
+            !(it.team === item.team && it.playerId === item.playerId && it.cardType === item.cardType),
+        ),
+      );
+      toast({
+        title: "Kaart toegevoegd",
+        description: "Vergeet het wedstrijdformulier niet op te slaan.",
+      });
+    },
+    [handleCardChange, markAwayPlayersDirty, markHomePlayersDirty, playersByTeam, toast],
+  );
+
+  const updateCardItem = useCallback(
+    (index: number, field: keyof MatchFormCardItem, value: MatchFormCardItem[keyof MatchFormCardItem]) => {
+      setCardItems((prev) => {
+        const next = prev.map((it, i) =>
+          i === index
+            ? { ...it, [field]: value, ...(field === "team" ? { playerId: null as number | null } : {}) }
+            : it,
+        );
+        const item = next[index];
+        if (item?.team && item.playerId && item.cardType) {
+          queueMicrotask(() => commitCompleteCardItem(item));
         }
-      }
-      toast({ title: "Kaarten opgeslagen", description: `${saved} kaart(en) toegevoegd.` });
-      setCardItems([]);
-      setSavedCards(prev => [...sessionAdds, ...prev].slice(0, 20));
-    } finally {
-      setIsSavingCards(false);
-    }
-  }, [cardItems, handleCardChange, playersByTeam, toast]);
+        return next;
+      });
+    },
+    [commitCompleteCardItem],
+  );
 
   const removeSavedCard = useCallback((index: number) => {
     const cardToRemove = savedCards[index];
     if (cardToRemove?.playerId) {
       handleCardChange(cardToRemove.playerId, 'none');
+      if (cardToRemove.team === "home") markHomePlayersDirty();
+      else markAwayPlayersDirty();
     }
     setSavedCards(prev => prev.filter((_, i) => i !== index));
-  }, [savedCards, handleCardChange]);
+  }, [savedCards, handleCardChange, markHomePlayersDirty, markAwayPlayersDirty]);
 
   const updatePlayerSelection = useCallback((
     selections: PlayerSelection[],
@@ -1976,12 +2000,10 @@ export const WedstrijdformulierModal: React.FC<WedstrijdformulierModalProps> = (
               cardItems={cardItems}
               savedCards={savedCards}
               playersByTeam={playersByTeam}
-              isSavingCards={isSavingCards}
               onAddCardItem={addCardItem}
               onUpdateCardItem={updateCardItem}
               onClearCardItems={() => setCardItems([])}
               onRemoveCardItem={removeCardItem}
-              onSaveCardItems={saveCardItems}
               onRemoveSavedCard={removeSavedCard}
             />
             {showRefereeFields && (
