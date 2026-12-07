@@ -1749,6 +1749,17 @@ export type Database = {
           success: boolean
         }[]
       }
+      transfer_player_for_session: {
+        Args: {
+          p_new_team_id: number
+          p_player_id: number
+          p_session_token: string
+        }
+        Returns: {
+          message: string
+          success: boolean
+        }[]
+      }
       update_player_suspension_for_session: {
         Args: {
           p_player_id: number

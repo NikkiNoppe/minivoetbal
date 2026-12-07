@@ -5,10 +5,11 @@ import { Plus, Loader2, AlertCircle, Users} from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PUBLIC_CARD_CLASS } from "@/components/layout";
 import PlayersList from "./components/PlayersList";
-import { PlayerModal } from "@/components/modals";
+import { PlayerModal, PlayerTransferModal } from "@/components/modals";
 import PlayerRegulations from "./components/PlayerRegulations";
 import { usePlayersUpdatedWithQuery } from "./hooks/usePlayersUpdatedWithQuery";
 import { usePlayerListLock } from "./hooks/usePlayerListLock";
+import { useTransferPlayer } from "./hooks/operations/useTransferPlayer";
 import { useAuth } from "@/hooks/useAuth";
 import { formatDateShort } from "@/lib/dateUtils";
 import { PageHeader } from "@/components/layout";
@@ -45,6 +46,9 @@ const PlayerPage: React.FC = () => {
     refreshPlayers
   } = usePlayersUpdatedWithQuery();
   const { isLocked, lockMessage, canEdit } = usePlayerListLock();
+  const { transferPlayer, isTransferring } = useTransferPlayer(refreshPlayers);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferPlayerId, setTransferPlayerId] = useState<number | null>(null);
   
   // Memoized values to prevent unnecessary re-renders
   const isAdmin = useMemo(() => authUser?.role === "admin", [authUser?.role]);
@@ -87,6 +91,33 @@ const PlayerPage: React.FC = () => {
     }
     // React Query handles loading state automatically with debouncing
   }, [handleTeamChange]);
+
+  const transferTarget = useMemo(
+    () => players.find((p) => p.player_id === transferPlayerId) ?? null,
+    [players, transferPlayerId],
+  );
+
+  const transferCurrentTeamName = useMemo(() => {
+    if (!transferTarget) return "";
+    return (
+      teams.find((t) => t.team_id === transferTarget.team_id)?.team_name ||
+      currentTeamName ||
+      ""
+    );
+  }, [transferTarget, teams, currentTeamName]);
+
+  const handleOpenTransfer = useCallback((playerId: number) => {
+    setTransferPlayerId(playerId);
+    setTransferOpen(true);
+  }, []);
+
+  const handleConfirmTransfer = useCallback(
+    async (newTeamId: number) => {
+      if (!transferPlayerId) return false;
+      return transferPlayer(transferPlayerId, newTeamId);
+    },
+    [transferPlayer, transferPlayerId],
+  );
 
   // Memoized team options to prevent unnecessary re-renders
   const teamOptions = useMemo(() => [
@@ -264,6 +295,7 @@ const PlayerPage: React.FC = () => {
         editMode={canEdit}
         onRemovePlayer={handleRemovePlayer}
         onEditPlayer={handleEditPlayer}
+        onTransferPlayer={isAdmin ? handleOpenTransfer : undefined}
         formatDate={formatDate}
         getFullName={getFullName}
       />
@@ -284,6 +316,30 @@ const PlayerPage: React.FC = () => {
         onEditPlayerChange={setEditingPlayer}
         onEditSave={handleSaveEditedPlayer}
       />
+
+      {isAdmin && (
+        <PlayerTransferModal
+          open={transferOpen}
+          onOpenChange={(open) => {
+            setTransferOpen(open);
+            if (!open) setTransferPlayerId(null);
+          }}
+          player={
+            transferTarget
+              ? {
+                  player_id: transferTarget.player_id,
+                  first_name: transferTarget.first_name,
+                  last_name: transferTarget.last_name,
+                  team_id: transferTarget.team_id,
+                }
+              : null
+          }
+          currentTeamName={transferCurrentTeamName}
+          teams={teams}
+          isTransferring={isTransferring}
+          onConfirm={handleConfirmTransfer}
+        />
+      )}
     </div>
   );
 };

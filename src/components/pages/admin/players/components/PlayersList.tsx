@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Trash2, Edit, Calendar, User, Trophy } from "lucide-react";
+import { Trash2, Edit, Calendar, User, Trophy, ArrowRightLeft } from "lucide-react";
 import { AppAlertModal, DestructiveConfirmDescription } from "@/components/modals";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ interface Player {
   first_name: string;
   last_name: string;
   birth_date: string;
+  team_id?: number;
 }
 
 interface PlayersListProps {
@@ -30,6 +31,8 @@ interface PlayersListProps {
   editMode: boolean;
   onRemovePlayer: (playerId: number) => void;
   onEditPlayer: (playerId: number) => void;
+  /** Admin-only: open transfer modal */
+  onTransferPlayer?: (playerId: number) => void;
   formatDate: (dateString: string) => string;
   getFullName: (player: Player) => string;
   variant?: "default" | "profile";
@@ -71,6 +74,7 @@ const PlayersList: React.FC<PlayersListProps> = ({
   editMode,
   onRemovePlayer,
   onEditPlayer,
+  onTransferPlayer,
   formatDate,
   getFullName,
   variant = "default",
@@ -79,6 +83,7 @@ const PlayersList: React.FC<PlayersListProps> = ({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [playerToDelete, setPlayerToDelete] = useState<Player | null>(null);
   const isProfile = variant === "profile";
+  const showTransfer = Boolean(editMode && onTransferPlayer);
 
   const handleDeleteClick = (player: Player) => {
     setPlayerToDelete(player);
@@ -268,6 +273,17 @@ const PlayersList: React.FC<PlayersListProps> = ({
             >
               <Edit className="h-4 w-4" aria-hidden />
             </Button>
+            {showTransfer ? (
+              <Button
+                type="button"
+                onClick={() => onTransferPlayer?.(player.player_id)}
+                variant="unstyled"
+                className="btn btn--icon btn--edit min-h-[44px] min-w-[44px]"
+                aria-label={`Plaats ${displayName} over naar andere ploeg`}
+              >
+                <ArrowRightLeft className="h-4 w-4" aria-hidden />
+              </Button>
+            ) : null}
             <Button
               type="button"
               onClick={() => handleDeleteClick(player)}
@@ -326,7 +342,11 @@ const PlayersList: React.FC<PlayersListProps> = ({
                       <TableHead className="min-w-[220px]">Naam</TableHead>
                       <TableHead className="hidden min-w-[140px] sm:table-cell">Geboortedatum</TableHead>
                       <TableHead className="hidden min-w-[120px] md:table-cell">Status</TableHead>
-                      {editMode && <TableHead className="text-center min-w-[104px]">Acties</TableHead>}
+                      {editMode && (
+                        <TableHead className={`text-center ${showTransfer ? "min-w-[140px]" : "min-w-[104px]"}`}>
+                          Acties
+                        </TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -348,6 +368,7 @@ const PlayersList: React.FC<PlayersListProps> = ({
                           <TableCell className="text-center table-skeleton-cell">
                             <div className="flex justify-center gap-1">
                               <Skeleton className="h-8 w-8 rounded-md" />
+                              {showTransfer ? <Skeleton className="h-8 w-8 rounded-md" /> : null}
                               <Skeleton className="h-8 w-8 rounded-md" />
                             </div>
                           </TableCell>
@@ -377,7 +398,11 @@ const PlayersList: React.FC<PlayersListProps> = ({
                       <TableHead className="min-w-[220px]">Naam</TableHead>
                       <TableHead className="hidden min-w-[140px] sm:table-cell">Geboortedatum</TableHead>
                       <TableHead className="hidden min-w-[120px] md:table-cell">Status</TableHead>
-                      {editMode && <TableHead className="text-center min-w-[104px]">Acties</TableHead>}
+                      {editMode && (
+                        <TableHead className={`text-center ${showTransfer ? "min-w-[140px]" : "min-w-[104px]"}`}>
+                          Acties
+                        </TableHead>
+                      )}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -418,6 +443,17 @@ const PlayersList: React.FC<PlayersListProps> = ({
                                 >
                                   <Edit className="h-4 w-4" aria-hidden />
                                 </Button>
+                                {showTransfer ? (
+                                  <Button
+                                    type="button"
+                                    onClick={() => onTransferPlayer?.(player.player_id)}
+                                    variant="unstyled"
+                                    className="btn btn--icon btn--edit"
+                                    aria-label={`Plaats ${displayName} over naar andere ploeg`}
+                                  >
+                                    <ArrowRightLeft className="h-4 w-4" aria-hidden />
+                                  </Button>
+                                ) : null}
                                 <Button
                                   type="button"
                                   onClick={() => handleDeleteClick(player)}
