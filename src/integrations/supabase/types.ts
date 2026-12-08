@@ -22,6 +22,7 @@ export type Database = {
           organization_id: number
           user_id: number
         }
+        ComputedFields: never
         Insert: {
           acknowledged_at?: string
           match_id: number
@@ -59,21 +60,22 @@ export type Database = {
           organization_id: number
           setting_category: string
           setting_name: string
-          setting_value: Json
+          setting_value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           id?: number
           organization_id: number
           setting_category: string
           setting_name: string
-          setting_value?: Json
+          setting_value?: NonNullable<Json>
         }
         Update: {
           id?: number
           organization_id?: number
           setting_category?: string
           setting_name?: string
-          setting_value?: Json
+          setting_value?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -91,6 +93,7 @@ export type Database = {
           rate_key: string
           window_start: string
         }
+        ComputedFields: never
         Insert: {
           attempt_count?: number
           rate_key: string
@@ -111,6 +114,7 @@ export type Database = {
           name: string
           organization_id: number
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           category: string
@@ -146,6 +150,7 @@ export type Database = {
           status: string
           template_name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -176,6 +181,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -222,6 +228,7 @@ export type Database = {
           speeldag: string | null
           unique_number: string | null
         }
+        ComputedFields: never
         Insert: {
           assigned_referee_id?: number | null
           away_players?: Json | null
@@ -306,19 +313,20 @@ export type Database = {
       }
       organizations: {
         Row: {
-          branding_settings: Json
+          branding_settings: NonNullable<Json>
           id: number
           name: string
           slug: string
         }
+        ComputedFields: never
         Insert: {
-          branding_settings?: Json
+          branding_settings?: NonNullable<Json>
           id: number
           name: string
           slug: string
         }
         Update: {
-          branding_settings?: Json
+          branding_settings?: NonNullable<Json>
           id?: number
           name?: string
           slug?: string
@@ -335,6 +343,7 @@ export type Database = {
           used_at: string | null
           user_id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -367,6 +376,7 @@ export type Database = {
           team_id: number | null
           yellow_cards: number | null
         }
+        ComputedFields: never
         Insert: {
           birth_date: string
           first_name: string
@@ -418,6 +428,7 @@ export type Database = {
           poll_month: string | null
           referee_id: number
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string | null
           assigned_by?: number | null
@@ -458,6 +469,7 @@ export type Database = {
           metadata: Json | null
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -486,6 +498,7 @@ export type Database = {
           team_id: number | null
           transaction_date: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           cost_setting_id?: number | null
@@ -546,6 +559,7 @@ export type Database = {
           team_id: number | null
           user_id: number | null
         }
+        ComputedFields: never
         Insert: {
           id?: number
           organization_id: number
@@ -607,6 +621,7 @@ export type Database = {
           team_id: number
           team_name: string
         }
+        ComputedFields: never
         Insert: {
           club_colors?: string | null
           contact_email?: string | null
@@ -650,6 +665,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           adult_price: number
           child_price: number
@@ -692,6 +708,7 @@ export type Database = {
           total_amount: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           adults: number
           children: number
@@ -740,6 +757,7 @@ export type Database = {
           session_id: string
           user_id: number
         }
+        ComputedFields: never
         Insert: {
           acting_organization_id?: number | null
           created_at?: string
@@ -774,6 +792,7 @@ export type Database = {
           user_id: number
           username: string
         }
+        ComputedFields: never
         Insert: {
           auth_uid?: string | null
           email?: string | null
@@ -813,6 +832,7 @@ export type Database = {
           user_id: number | null
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_uid?: string | null
           email?: string | null
@@ -975,7 +995,10 @@ export type Database = {
         Args: { p_match_id: number; p_referee_id: number }
         Returns: boolean
       }
-      clear_app_user_context: { Args: never; Returns: undefined }
+      clear_app_user_context: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       close_season_for_session: {
         Args: {
           p_cutoff_date: string
@@ -1044,7 +1067,7 @@ export type Database = {
         Returns: Json
       }
       establish_app_session_from_supabase_auth: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           email: string
           role: string
@@ -1117,9 +1140,18 @@ export type Database = {
           name: string
         }[]
       }
-      get_current_user_organization_id: { Args: never; Returns: number }
-      get_current_user_role: { Args: never; Returns: string }
-      get_current_user_team_ids: { Args: never; Returns: number[] }
+      get_current_user_organization_id: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      get_current_user_role: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_current_user_team_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: number[]
+      }
       get_latest_season_backup_for_session: {
         Args: { p_season_label?: string; p_session_token: string }
         Returns: Json
@@ -1514,8 +1546,11 @@ export type Database = {
           team_id: number
         }[]
       }
-      is_admin_user: { Args: never; Returns: boolean }
-      is_current_user_admin: { Args: never; Returns: boolean }
+      is_admin_user: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_current_user_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_forfait_regulation_score: {
         Args: { p_away: number; p_home: number }
         Returns: boolean
@@ -1723,6 +1758,17 @@ export type Database = {
         }
         Returns: Json
       }
+      transfer_player_for_session: {
+        Args: {
+          p_new_team_id: number
+          p_player_id: number
+          p_session_token: string
+        }
+        Returns: {
+          message: string
+          success: boolean
+        }[]
+      }
       update_match_for_session: {
         Args: {
           p_match_id: number
@@ -1735,23 +1781,15 @@ export type Database = {
           success: boolean
         }[]
       }
-      update_player_cards: { Args: never; Returns: undefined }
+      update_player_cards: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       update_player_for_session: {
         Args: {
           p_birth_date: string
           p_first_name: string
           p_last_name: string
-          p_player_id: number
-          p_session_token: string
-        }
-        Returns: {
-          message: string
-          success: boolean
-        }[]
-      }
-      transfer_player_for_session: {
-        Args: {
-          p_new_team_id: number
           p_player_id: number
           p_session_token: string
         }
@@ -1771,7 +1809,10 @@ export type Database = {
           success: boolean
         }[]
       }
-      update_team_balances: { Args: never; Returns: undefined }
+      update_team_balances: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       update_team_cost_as_admin: {
         Args: {
           p_amount?: number
