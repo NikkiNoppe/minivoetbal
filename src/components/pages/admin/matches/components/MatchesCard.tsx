@@ -1,6 +1,5 @@
 import React from "react";
 import { Clock, MapPin, CheckCircle } from "lucide-react";
-import AutoFitText from "@/components/ui/auto-fit-text";
 import { formatDateWithDay } from "@/lib/dateUtils";
 
 
@@ -79,22 +78,16 @@ const MatchCard: React.FC<MatchCardProps> = ({
         )}
       </div>
       <div className="match-card-teams">
-        <div className="team-name-container text-right max-w-[47%]">
-          <AutoFitText 
-            text={home}
-            maxFontSize={16}
-            minFontSize={7}
-            className={`text-responsive-team font-medium text-right${homeClassName ? ` ${homeClassName}` : ""}`}
-          />
+        <div className="team-name-container">
+          <span className={`match-card-team-name${homeClassName ? ` ${homeClassName}` : ""}`}>
+            {home}
+          </span>
         </div>
-        <span className="text-xs mx-1 min-w-[20px] text-center">vs</span>
-        <div className="team-name-container text-left max-w-[47%]">
-          <AutoFitText 
-            text={away}
-            maxFontSize={16}
-            minFontSize={7}
-            className={`text-responsive-team font-medium text-left${awayClassName ? ` ${awayClassName}` : ""}`}
-          />
+        <span className="match-card-vs">vs</span>
+        <div className="team-name-container">
+          <span className={`match-card-team-name${awayClassName ? ` ${awayClassName}` : ""}`}>
+            {away}
+          </span>
         </div>
       </div>
       <div className="match-card-score">

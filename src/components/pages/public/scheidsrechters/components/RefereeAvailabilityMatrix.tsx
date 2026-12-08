@@ -47,7 +47,7 @@ interface RefereeAvailabilityMatrixProps {
 const SESSION_COLUMN_WIDTH = 260;
 const REFEREE_COLUMN_WIDTH = 64;
 const SESSION_ROW_HEIGHT = 44;
-const DAY_HEADER_HEIGHT = 32;
+const DAY_HEADER_HEIGHT = 44;
 
 function formatLocationShort(location: string): string {
   const [place] = location.split(" - ");

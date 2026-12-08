@@ -88,7 +88,7 @@ function OrgSidebarItem({
     >
       <OrgHubAvatar logoPath={logoPath} displayName={displayName} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-brand-dark">{displayName}</p>
+        <p className="break-words text-sm font-semibold text-brand-dark">{displayName}</p>
         <div className="mt-1 flex flex-wrap items-center gap-1">
           <span className="text-[10px] font-mono text-muted-foreground">id {orgId}</span>
           {isActive ? (

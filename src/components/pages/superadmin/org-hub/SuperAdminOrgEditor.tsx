@@ -91,7 +91,7 @@ export function SuperAdminOrgEditor({
               <TabsTrigger
                 key={tab.value}
                 value={tab.value}
-                className="min-h-[40px] flex-1 sm:flex-none"
+                className="min-h-[44px] flex-1 sm:flex-none"
               >
                 {tab.label}
               </TabsTrigger>

@@ -131,7 +131,7 @@ interface AvailabilityMatrixProps {
 const SESSION_COLUMN_WIDTH = 260;
 const REFEREE_COLUMN_WIDTH = 64;
 const SESSION_ROW_HEIGHT = 44;
-const DAY_HEADER_HEIGHT = 32;
+const DAY_HEADER_HEIGHT = 44;
 
 function MatrixStatusLegend({
   className,
@@ -177,7 +177,7 @@ function MatrixStatusLegend({
         aria-label="Legenda beschikbaarheid"
       >
         <div className="flex flex-col gap-1">{items}</div>
-        <p className="mt-1 border-t border-border/60 pt-1 text-[9px] font-normal italic text-muted-foreground">
+        <p className="mt-1 border-t border-border/60 pt-1 text-[9px] font-normal italic text-brand-dark">
           Klik op een cel om een van de 4 statussen te kiezen.
         </p>
       </div>
@@ -191,7 +191,7 @@ function MatrixStatusLegend({
       aria-label="Legenda beschikbaarheid"
     >
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">{items}</div>
-      <p className="mt-2 border-t border-border/50 pt-2 text-[10px] font-normal italic text-muted-foreground">
+      <p className="mt-2 border-t border-border/50 pt-2 text-[10px] font-normal italic text-brand-dark">
         Tik op een scheidsrechter om een van de 4 statussen in te vullen.
       </p>
     </div>

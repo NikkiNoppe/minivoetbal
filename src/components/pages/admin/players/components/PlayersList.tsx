@@ -253,7 +253,7 @@ const PlayersList: React.FC<PlayersListProps> = ({
           <User className="h-4 w-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="truncate text-sm font-semibold text-brand-dark">{displayName}</p>
+          <p className="break-words text-sm font-semibold text-brand-dark">{displayName}</p>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {formatDate(player.birth_date)}
@@ -415,7 +415,7 @@ const PlayersList: React.FC<PlayersListProps> = ({
                               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
                                 <User className="h-4 w-4" />
                               </span>
-                              <span className="block truncate max-w-[220px] text-brand-dark">
+                              <span className="block break-words text-brand-dark">
                                 {displayName}
                               </span>
                             </div>

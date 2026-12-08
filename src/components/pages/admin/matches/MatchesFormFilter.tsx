@@ -69,7 +69,7 @@ const MatchFormFilter: React.FC<MatchFormFilterProps> = ({
       {/* Team Filter */}
       <div className="w-full block">
         <Select value={currentValue} onValueChange={handleValueChange}>
-          <SelectTrigger className="h-9 text-sm w-full">
+          <SelectTrigger className="h-11 min-h-[44px] text-sm w-full">
             <SelectValue placeholder="Alle teams" />
           </SelectTrigger>
           <SelectContent className="z-[1100] bg-popover">

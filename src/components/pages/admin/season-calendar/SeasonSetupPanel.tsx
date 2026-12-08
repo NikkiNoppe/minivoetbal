@@ -259,7 +259,7 @@ const SeasonSetupPanel: React.FC<SeasonSetupPanelProps> = ({
                           checked={checked}
                           disabled={disabled}
                           onCheckedChange={(v) => toggleSystem(sys.key, v === true)}
-                          className="mt-0.5"
+                          className="mt-0.5 h-11 w-11 min-h-[44px] min-w-[44px] [&_svg]:h-5 [&_svg]:w-5"
                         />
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2">

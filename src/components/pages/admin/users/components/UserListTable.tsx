@@ -119,7 +119,7 @@ function UserMobileCard({
 
       <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-          <p className="truncate text-sm font-semibold text-brand-dark">{user.username}</p>
+          <p className="break-words text-sm font-semibold text-brand-dark">{user.username}</p>
           <Badge
             variant={roleBadgeVariant(user.role)}
             className="shrink-0 inline-flex items-center gap-1 border border-primary/20 px-1.5 py-0 text-[10px]"
@@ -395,7 +395,7 @@ const UserListTable: React.FC<UserListProps> = ({
                               <User className="h-4 w-4" aria-hidden />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <span className="block truncate text-brand-dark">
+                              <span className="block break-words text-brand-dark">
                                 {user.username}
                               </span>
                               <span

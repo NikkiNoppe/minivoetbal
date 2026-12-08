@@ -39,7 +39,7 @@ function GroupHeading({
             {badge}
           </Badge>
         </span>
-        <span className="mt-1 block text-xs font-normal leading-relaxed normal-case tracking-normal text-muted-foreground">
+        <span className="mt-1 block text-xs font-normal leading-relaxed normal-case tracking-normal text-brand-dark">
           {description}
         </span>
       </span>
