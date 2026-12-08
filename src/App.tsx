@@ -2,6 +2,7 @@
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import { AuthProvider } from "@/components/pages/login/AuthProvider";
@@ -52,8 +53,19 @@ function RouteMeta() {
   return null;
 }
 
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
+
 const App = () => (
-  <ThemeProvider defaultTheme="light">
+  <QueryClientProvider client={queryClient}>
+    <ThemeProvider defaultTheme="light">
     <AuthProvider>
       <DevDebugProvider>
       <ModalProvider>
@@ -316,7 +328,8 @@ const App = () => (
       </ModalProvider>
       </DevDebugProvider>
     </AuthProvider>
-  </ThemeProvider>
+    </ThemeProvider>
+  </QueryClientProvider>
 );
 
 export default App;
