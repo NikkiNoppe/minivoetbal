@@ -74,9 +74,16 @@ export const SCHEDULE_TRIGGER_ACTIVE = cn(
 );
 
 /** Wedstrijdtekst in uitgeklapte speeldag */
-export const SCHEDULE_MATCH_TEAM = "text-brand-light";
+export const SCHEDULE_MATCH_TEAM = "text-[var(--color-700)]";
 export const SCHEDULE_MATCH_SCORE = "text-[var(--color-600)]";
-export const SCHEDULE_MATCH_META = "text-brand-light/80";
+export const SCHEDULE_MATCH_META = "text-[var(--color-700)]";
+
+/** Zelfde 3 kolommen voor uitslag en uur, zodat de middenas op elke rij gelijk valt. */
+export const SCHEDULE_MATCH_GRID =
+  "grid grid-cols-[minmax(0,1fr)_4.25rem_minmax(0,1fr)] gap-x-2";
+
+export const SCHEDULE_MATCH_NAME =
+  "line-clamp-2 text-sm font-medium leading-tight [overflow-wrap:normal]";
 
 /** Wedstrijdrij in speeldag-accordeon */
 export const SCHEDULE_MATCH_ROW = cn(

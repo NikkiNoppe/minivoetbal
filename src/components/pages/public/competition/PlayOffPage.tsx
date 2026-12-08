@@ -8,12 +8,9 @@ import { FilterSelect, FilterGroup } from "@/components/ui/filter-select";
 import { PageHeader } from "@/components/layout";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import DownloadScheduleButton from "@/components/common/DownloadScheduleButton";
+import ScheduleMatchRow from "@/components/common/ScheduleMatchRow";
 import {
   SCHEDULE_ACCORDION_ITEM,
-  SCHEDULE_MATCH_META,
-  SCHEDULE_MATCH_ROW,
-  SCHEDULE_MATCH_SCORE,
-  SCHEDULE_MATCH_TEAM,
   SCHEDULE_TRIGGER,
   SCHEDULE_TRIGGER_ACTIVE,
 } from "@/components/common/scheduleControlStyles";
@@ -347,42 +344,18 @@ PlayoffEmptyState.displayName = 'PlayoffEmptyState';
 
 
 // Compact match list item - 2 lines max with perfect time centering
-const MatchListItem = memo(({ match }: { match: any }) => {
-  const isCompleted = match.isCompleted;
-
-  return (
-    <div className={SCHEDULE_MATCH_ROW}>
-      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 items-center mb-1">
-        <div className={cn("text-sm font-medium leading-tight text-left truncate", SCHEDULE_MATCH_TEAM)}>
-          {match.homeTeamName}
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isCompleted && match.homeScore !== undefined && match.awayScore !== undefined ? (
-            <>
-              <span className={cn("text-sm font-bold min-w-[20px] text-center tabular-nums", SCHEDULE_MATCH_SCORE)}>
-                {match.homeScore}
-              </span>
-              <span className={cn("text-sm", SCHEDULE_MATCH_META)}>-</span>
-              <span className={cn("text-sm font-bold min-w-[20px] text-center tabular-nums", SCHEDULE_MATCH_SCORE)}>
-                {match.awayScore}
-              </span>
-            </>
-          ) : (
-            <span className={cn("text-sm font-medium", SCHEDULE_MATCH_META)}>vs</span>
-          )}
-        </div>
-        <div className={cn("text-sm font-medium leading-tight text-right truncate", SCHEDULE_MATCH_TEAM)}>
-          {match.awayTeamName}
-        </div>
-      </div>
-      <div className={cn("grid grid-cols-3 gap-2 text-xs font-medium", SCHEDULE_MATCH_META)}>
-        <span className="text-left truncate">{match.date}</span>
-        <span className="text-center tabular-nums">{match.time || ""}</span>
-        <span className="text-right truncate">{match.location || ""}</span>
-      </div>
-    </div>
-  );
-});
+const MatchListItem = memo(({ match }: { match: any }) => (
+  <ScheduleMatchRow
+    home={match.homeTeamName}
+    away={match.awayTeamName}
+    homeScore={match.homeScore}
+    awayScore={match.awayScore}
+    showScore={Boolean(match.isCompleted) && match.homeScore !== undefined && match.awayScore !== undefined}
+    date={match.date}
+    time={match.time}
+    location={match.location}
+  />
+));
 MatchListItem.displayName = 'MatchListItem';
 
 // Group matches by speeldag
