@@ -1595,7 +1595,28 @@ export const bekerService = {
     try {
       console.log(`🔄 Updating advancement for ${currentMatchUniqueNumber} with new winner ${newWinnerTeamId}...`);
       
-      const nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(currentMatchUniqueNumber);
+      let nextMatchUniqueNumber: string | null;
+      let shouldBeHome: boolean;
+
+      if (currentMatchUniqueNumber.startsWith("VR-")) {
+        const allCupMatches = await fetchMatchesForSession({ is_cup_match: true });
+        const resolved = bekerService.resolveVoorrondeNextFromMatches(
+          bekerService.extractMatchNumber(currentMatchUniqueNumber),
+          allCupMatches,
+        );
+        if (!resolved) {
+          return { success: false, message: "Geen volgende wedstrijd gevonden." };
+        }
+        nextMatchUniqueNumber = resolved.unique;
+        shouldBeHome = resolved.isHome;
+      } else {
+        nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(currentMatchUniqueNumber);
+        shouldBeHome = bekerService.shouldBeHomeTeam(
+          currentMatchUniqueNumber,
+          bekerService.extractMatchNumber(currentMatchUniqueNumber),
+        );
+      }
+
       if (!nextMatchUniqueNumber) {
         return { success: false, message: "Geen volgende wedstrijd gevonden." };
       }
@@ -1612,8 +1633,6 @@ export const bekerService = {
       }
 
       // Determine reserved slot for this upstream match (no fallback). Also remove the previous loser if present.
-      const shouldBeHome = bekerService.shouldBeHomeTeam(currentMatchUniqueNumber, bekerService.extractMatchNumber(currentMatchUniqueNumber));
-
       const currentRows = await fetchMatchesForSession({
         unique_number: currentMatchUniqueNumber,
         is_cup_match: true,
