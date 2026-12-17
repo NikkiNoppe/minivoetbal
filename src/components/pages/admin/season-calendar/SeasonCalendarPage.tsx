@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PageHeader } from "@/components/layout";
-import { AlertCircle, CalendarRange, Info, Loader2, X } from "lucide-react";
+import { AlertCircle, CalendarRange, Info, Loader2, Lock, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useOrgQueryScope } from "@/hooks/useOrganization";
 import { useOrgAwareNavigate } from "@/hooks/useOrgAwareNavigate";
@@ -20,10 +20,17 @@ import { seasonService } from "@/services";
 import { teamService } from "@/services/core";
 import { fetchMatchesForSession } from "@/services/core/matchesSessionBulk";
 import { filterActiveSlotUnavailability } from "@/services/slotUnavailabilityService";
+import { getCupBracketPlan } from "@/lib/cupBracketPlan";
 import {
   buildSeasonPlan,
   buildSlotDetailsFromSeasonData,
+  countCalendarWeeks,
+  countPlayoffFilledWeeks,
   evaluateCupWeekSelection,
+  freeSlotTone,
+  isWeekTaken,
+  phasesShownOnWeekCard,
+  scheduledMatchCount,
   pruneOrphanVacationSlotBlocks,
   type SeasonPhase,
   type SeasonPlan,
@@ -34,6 +41,7 @@ import {
   ensureAtLeastOneSystem,
   estimateCompetitionMatchdays,
   estimatePlayoffMatchdays,
+  resolveCupTeamCount,
   getSeasonPreviewSession,
   mergeSeasonSetupIntoFormats,
   normalizeSeasonSetup,
@@ -450,14 +458,46 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
 
   const handleSetupChange = useCallback(
     (next: SeasonSetup) => {
+      const roundsChanged = next.playoffs.rounds !== setupRef.current.playoffs.rounds;
+      const hadPlayoffPins = Object.values(next.weekAssignments ?? {}).includes("playoff");
+      const weekAssignments = roundsChanged
+        ? Object.fromEntries(
+            Object.entries(next.weekAssignments ?? {}).filter(([, phase]) => phase !== "playoff"),
+          )
+        : next.weekAssignments;
       const synced: SeasonSetup = {
         ...next,
+        weekAssignments,
         playoffs: { ...next.playoffs, ...splitPlayoffGroups(liveTeamCount) },
       };
       setSetup(synced);
       scheduleAutoSave(synced);
+      if (!roundsChanged || !seasonBounds) return;
+      void buildPlanFromSetup(synced, liveTeamCount)
+        .then((nextPlan) => {
+          if (!nextPlan) return;
+          if (!hadPlayoffPins || nextPlan.playoffWeeks.length === 0) {
+            setPlan(nextPlan);
+            return;
+          }
+          const pinned: NonNullable<SeasonSetup["weekAssignments"]> = {
+            ...(synced.weekAssignments ?? {}),
+          };
+          for (const monday of nextPlan.playoffWeeks) {
+            pinned[monday.slice(0, 10)] = "playoff";
+          }
+          const withPins: SeasonSetup = { ...synced, weekAssignments: pinned };
+          setSetup(withPins);
+          scheduleAutoSave(withPins);
+          return buildPlanFromSetup(withPins, liveTeamCount).then((pinnedPlan) => {
+            if (pinnedPlan) setPlan(pinnedPlan);
+          });
+        })
+        .catch(() => {
+          // stil: teller volgt de rondes al, weekstrook blijft op het vorige plan
+        });
     },
-    [scheduleAutoSave, liveTeamCount],
+    [scheduleAutoSave, liveTeamCount, seasonBounds, buildPlanFromSetup],
   );
 
   const weeksToShow = useMemo(() => plan?.weeks ?? [], [plan]);
@@ -572,6 +612,7 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
     [setup, cupRequiredWeeks],
   );
 
+  /** Planner-toewijzingen — alleen voor de limiet in het weekmenu. */
   const phaseCounts = useMemo(
     () => ({
       competition: plan?.competitionWeeks.length ?? 0,
@@ -580,6 +621,40 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
     }),
     [plan],
   );
+
+  const standardWeekMatches = plan?.standardWeekMatches ?? 0;
+
+  /** Competitie en beker: echte wedstrijden. Play-offs: wedstrijden of toegewezen weken. */
+  const calendarFill = useMemo(
+    () => ({
+      competition: countCalendarWeeks(weeksToShow, "competition"),
+      cup: countCalendarWeeks(weeksToShow, "cup"),
+      playoff: countPlayoffFilledWeeks(weeksToShow, effectiveAssignments),
+    }),
+    [weeksToShow, effectiveAssignments],
+  );
+
+  const calendarNeeds = useMemo(() => {
+    const slots = Math.max(
+      1,
+      standardWeekMatches || plan?.cupBracket.slotsPerWeekUsed || 7,
+    );
+    const cupTeams = resolveCupTeamCount(
+      { ...setup, systems: { ...setup.systems, cup: true } },
+      liveTeamCount,
+    );
+    return {
+      competition: estimateCompetitionMatchdays({
+        ...setup,
+        systems: { ...setup.systems, competition: true },
+      }),
+      cup: cupTeams >= 2 ? getCupBracketPlan(cupTeams, slots).requiredWeeks : 0,
+      playoff: estimatePlayoffMatchdays({
+        ...setup,
+        systems: { ...setup.systems, playoffs: true },
+      }),
+    };
+  }, [setup, liveTeamCount, standardWeekMatches, plan?.cupBracket.slotsPerWeekUsed]);
 
   const setWeekPhase = useCallback(
     (weekMonday: string, phase: SeasonSetupWeekPhase | null) => {
@@ -602,10 +677,11 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
           return;
         }
         const need = phaseNeeds[phase];
-        const already = phaseCounts[phase];
-        const weekPlan = plan?.weeks.find((w) => w.weekMonday.slice(0, 10) === monday);
-        const alreadyThisPhase =
-          effectiveAssignments[monday] === phase || Boolean(weekPlan?.phases.includes(phase));
+        const reservedPlayoff = Object.values(effectiveAssignments).filter(
+          (value) => value === "playoff",
+        ).length;
+        const already = phase === "playoff" ? reservedPlayoff : phaseCounts[phase];
+        const alreadyThisPhase = effectiveAssignments[monday] === phase;
         if (need > 0 && already >= need && !alreadyThisPhase) {
           toast({
             title: `Maximum ${WEEK_PHASE_LABELS[phase].toLowerCase()}weken bereikt`,
@@ -653,15 +729,60 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
       cupWeekMode,
       phaseNeeds,
       phaseCounts,
-      plan,
       applySetupAndRefreshPlan,
       toast,
     ],
-
   );
 
-  const handleUnifiedPreview = useCallback(async (opts?: {
-    allowDualMatchWeek?: boolean;
+  const reservedPlayoffCount = useMemo(
+    () => Object.values(effectiveAssignments).filter((phase) => phase === "playoff").length,
+    [effectiveAssignments],
+  );
+
+  const assignPlayoffWeeks = useCallback(() => {
+    if (!plan || !setup.systems.playoffs) return;
+    const need = phaseNeeds.playoff;
+    if (need <= 0) {
+      toast({
+        title: "Geen play-offspeeldagen",
+        description: "Zet play-offs aan en kies 1 of 2 rondes.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const open = plan.weeks.filter((week) => {
+      const vacation = week.phases.includes("vacation");
+      const blocked = week.phases.includes("blocked") || week.configAvailableCount <= 0;
+      return (
+        !vacation &&
+        !blocked &&
+        (week.occupiedCompetition ?? 0) === 0 &&
+        (week.occupiedCup ?? 0) === 0 &&
+        (week.occupiedPlayoff ?? 0) === 0 &&
+        week.freeCount > 0
+      );
+    });
+    const chosen = open.slice(-need);
+    const next: Record<string, SeasonSetupWeekPhase> = { ...effectiveAssignments };
+    for (const [monday, phase] of Object.entries(next)) {
+      if (phase === "playoff") delete next[monday];
+    }
+    for (const week of chosen) next[week.weekMonday.slice(0, 10)] = "playoff";
+    void applySetupAndRefreshPlan({ ...setup, weekAssignments: next });
+    toast({
+      title:
+        chosen.length === need
+          ? `${chosen.length} play-offweken toegewezen`
+          : `${chosen.length} van ${need} play-offweken toegewezen`,
+      description:
+        chosen.length === 0
+          ? "Er is geen vrije speelweek meer over."
+          : "De laatste vrije weken staan op play-off. Wedstrijden vul je daarna via de preview.",
+    });
+  }, [plan, setup, phaseNeeds.playoff, effectiveAssignments, applySetupAndRefreshPlan, toast]);
+
+  const handleUnifiedPreview = useCallback(async (_opts?: {
+    scope?: "playoffs";
   }) => {
     if (!orgQueryEnabled || organizationId == null || !seasonBounds) {
       const msg = "Seizoensperiode ontbreekt of organisatie is niet geladen.";
@@ -677,7 +798,6 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
       toast({ title: "Preview niet mogelijk", description: msg, variant: "destructive" });
       return;
     }
-    const forceDual = Boolean(opts?.allowDualMatchWeek);
     try {
       const result = await runSeasonPreviewGeneration({
         organizationId,
@@ -686,7 +806,7 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
         seasonEnd: seasonBounds.end,
         teams,
         plan,
-        allowDualMatchWeek: forceDual,
+        scope: "playoffs",
         prepare: async () => {
           seasonService.clearSeasonDataCache(organizationId);
           const activePlan = await buildPlanFromSetup(setup, liveTeamCount);
@@ -700,18 +820,10 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
       const freeCount = result.rows.filter((r) => r.phase === "free").length;
       const matchCount = result.rows.length - freeCount;
       toast({
-        title: forceDual
-          ? matchCount > 0
-            ? "Geforceerd schema klaar"
-            : "Geforceerd schema zonder wedstrijden"
-          : matchCount > 0
-            ? "Preview klaar"
-            : "Preview zonder wedstrijden",
+        title: "Voorlopige play-offpreview klaar",
         description: `${matchCount} wedstrijden${
           freeCount ? ` · ${freeCount} leeg` : ""
-        } · ${ok} systeem(en) ok${fail ? ` · ${fail} met fout` : ""}${
-          forceDual ? " · max. 2×/week" : ""
-        }`,
+        } · ${ok} systeem(en) ok${fail ? ` · ${fail} met fout` : ""} · nog niet opgeslagen`,
         variant: matchCount > 0 || ok > 0 ? "default" : "destructive",
       });
     } catch (e) {
@@ -784,17 +896,27 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
           );
         },
       });
+      await refreshPlanFromSettings();
       // Preview blijft staan als referentie; commit is gedaan
     } catch (e) {
+      const description =
+        e instanceof Error
+          ? e.message
+          : e && typeof e === "object" && "message" in e
+            ? String((e as { message: unknown }).message)
+            : typeof e === "string"
+              ? e
+              : "Onbekende fout";
+      console.error("Unified season commit failed:", e);
       toast({
         title: "Opslaan mislukt",
-        description: e instanceof Error ? e.message : "Onbekende fout",
+        description,
         variant: "destructive",
       });
     } finally {
       setConfirmingPreview(false);
     }
-  }, [unifiedPreview, organizationId, toast, queryClient]);
+  }, [unifiedPreview, organizationId, toast, queryClient, refreshPlanFromSettings]);
 
   if (!orgQueryEnabled || organizationId == null || loading || visibilityLoading) {
     return (
@@ -893,10 +1015,13 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                 aria-label="Ingevulde speelweken per fase"
               >
                 {PHASE_FILL_FRAMES.map((frame) => {
-                  const filled = phaseCounts[frame.key];
-                  const need = phaseNeeds[frame.key];
-                  const active = need > 0;
-                  const complete = active && filled >= need;
+                  const filled = calendarFill[frame.key];
+                  const structural = calendarNeeds[frame.key];
+                  const systemOn =
+                    frame.key === "playoff" ? setup.systems.playoffs : setup.systems[frame.key];
+                  const active = systemOn || filled > 0;
+                  const need = structural > 0 ? structural : filled;
+                  const complete = active && need > 0 && filled >= need;
                   const short = active && filled < need;
                   const pct = !active ? 0 : Math.min(100, Math.round((filled / Math.max(need, 1)) * 100));
                   return (
@@ -909,7 +1034,9 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                       )}
                       aria-label={
                         active
-                          ? `${frame.title}: ${filled} van ${need} ${frame.unit} ingevuld`
+                          ? frame.key === "playoff"
+                            ? `${frame.title}: ${filled} van ${need} ${frame.unit} ingevuld`
+                            : `${frame.title}: ${filled} van ${need} ${frame.unit} al in de kalender`
                           : `${frame.title}: uit`
                       }
                     >
@@ -949,18 +1076,44 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                 })}
               </ul>
               <CardDescription>
-                Tik op een week om de fase te kiezen. Weken zonder keuze vult de planner in.
+                Weken met wedstrijden staan op Vast en zijn niet meer beschikbaar.
+                Kies op een vrije week een fase, of wijs de play-offs in één keer toe aan de laatste vrije weken.
+                Groen betekent genoeg vrije slots voor een volle speelweek ({standardWeekMatches || "—"} wedstrijden), rood betekent te weinig.
               </CardDescription>
+              {setup.systems.playoffs ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  onClick={assignPlayoffWeeks}
+                  disabled={!plan || phaseNeeds.playoff <= 0}
+                >
+                  Play-offweken toewijzen ({reservedPlayoffCount}/{phaseNeeds.playoff})
+                </Button>
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-4">
               <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                 {weeksToShow.map((week) => {
                   const monday = week.weekMonday.slice(0, 10);
+                  const manualPhase = effectiveAssignments[monday];
+                  const isVacationWeek = week.phases.includes("vacation");
+                  const isVacationException = playableVacationSet.has(monday);
+                  const taken = isWeekTaken(week);
+                  const fromCalendar = phasesShownOnWeekCard(week);
+                  const shownPhases =
+                    isVacationWeek && !isVacationException
+                      ? (["vacation"] as SeasonPhase[])
+                      : taken
+                        ? fromCalendar
+                        : manualPhase
+                          ? ([manualPhase] as SeasonPhase[])
+                          : fromCalendar.filter((phase) => phase !== "playoff");
                   const isShared =
-                    week.phases.includes("cup") && week.phases.includes("competition");
+                    shownPhases.includes("cup") && shownPhases.includes("competition");
                   const primary = isShared
                     ? "cup"
-                    : (week.phases[0] ?? "free");
+                    : (shownPhases[0] ?? "free");
                   const style = PHASE_STYLES[primary];
                   const capacityPct =
                     week.totalConfiguredCount > 0
@@ -968,9 +1121,31 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                       : 0;
                   const isBlocked =
                     week.configAvailableCount <= 0 || week.phases.includes("blocked");
-                  const isVacation = week.phases.includes("vacation");
-                  const isVacationException = playableVacationSet.has(monday);
+                  const isVacation = isVacationWeek && shownPhases.includes("vacation");
                   const weekAdvice = cupWeekAdvice?.byWeek.get(monday);
+                  const scheduled = scheduledMatchCount(week);
+                  const reservedPlayoff = !taken && manualPhase === "playoff";
+                  const phaseLabel = isShared
+                    ? "Gedeeld"
+                    : manualPhase === "free" && !taken
+                      ? "Vrijhouden"
+                      : style.label;
+                  const slotTone = taken
+                    ? "neutral"
+                    : freeSlotTone({
+                        freeCount: week.freeCount,
+                        totalConfiguredCount: week.totalConfiguredCount,
+                        standardWeekMatches,
+                        vacation: isVacation,
+                        blocked: isBlocked,
+                      });
+                  const capacityHint = taken
+                    ? `Vastgelegd met ${scheduled} ${scheduled === 1 ? "wedstrijd" : "wedstrijden"}. Deze week is niet meer beschikbaar.`
+                    : slotTone === "playable"
+                      ? `${week.freeCount} van ${week.totalConfiguredCount} vrij — speelbaar (minstens ${standardWeekMatches} nodig).`
+                      : slotTone === "short"
+                        ? `${week.freeCount} van ${week.totalConfiguredCount} vrij — te weinig voor ${standardWeekMatches} wedstrijden.`
+                        : null;
 
                   const content = (
                     <>
@@ -978,9 +1153,17 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                         {formatWeekLabel(monday)}
                       </span>
                       <span className="text-xs font-medium opacity-90">
-                        {isShared ? "Gedeeld" : style.label}
+                        {phaseLabel}
                       </span>
-                      {week.sharedDayHint ? (
+                      {taken ? (
+                        <span className="text-[10px] font-semibold leading-tight">
+                          Niet beschikbaar
+                        </span>
+                      ) : reservedPlayoff ? (
+                        <span className="text-[10px] font-semibold leading-tight">
+                          Gereserveerd
+                        </span>
+                      ) : week.sharedDayHint ? (
                         <span
                           className="text-[10px] leading-tight text-muted-foreground line-clamp-1"
                           title={week.sharedDayHint}
@@ -999,31 +1182,33 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                         <div
                           className={cn(
                             "h-full",
-                            week.freeCount === week.totalConfiguredCount && week.totalConfiguredCount > 0
-                              ? "bg-emerald-500"
-                              : week.freeCount >= week.totalConfiguredCount - 1 && week.totalConfiguredCount > 0
-                                ? "bg-orange-400"
-                                : "bg-current opacity-70",
+                            taken
+                              ? "bg-slate-400"
+                              : slotTone === "playable"
+                                ? "bg-emerald-600"
+                                : slotTone === "short"
+                                  ? "bg-destructive"
+                                  : "bg-current opacity-70",
                           )}
-                          style={{ width: `${capacityPct}%` }}
+                          style={{ width: taken ? "100%" : `${capacityPct}%` }}
                         />
                       </div>
                       <span
                         className={cn(
                           "text-[10px] tabular-nums",
-                          week.freeCount === week.totalConfiguredCount && week.totalConfiguredCount > 0
-                            ? "font-semibold text-emerald-600"
-                            : week.freeCount >= week.totalConfiguredCount - 1 && week.totalConfiguredCount > 0
-                              ? "text-orange-600"
-                              : "opacity-80",
+                          taken && "font-semibold",
+                          !taken && slotTone === "playable" && "font-semibold text-emerald-800",
+                          !taken && slotTone === "short" && "font-semibold text-destructive",
+                          !taken && slotTone === "neutral" && "opacity-80",
                         )}
                       >
-                        {week.freeCount}/{week.totalConfiguredCount} vrij
+                        {taken
+                          ? `${scheduled} ${scheduled === 1 ? "wedstrijd" : "wedstrijden"}`
+                          : `${week.freeCount}/${week.totalConfiguredCount} vrij`}
                       </span>
                     </>
                   );
 
-                  const manualPhase = effectiveAssignments[monday];
                   const isInteractive = true;
 
                   if (!isInteractive) {
@@ -1056,23 +1241,40 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                       <button
                         type="button"
                         aria-haspopup="menu"
-                        aria-label={`Week ${formatWeekLabel(monday)} — fase kiezen (competitie, beker, play-off of vrijhouden)`}
+                        aria-label={`Week ${formatWeekLabel(monday)}, ${phaseLabel}${
+                          reservedPlayoff ? ", gereserveerd" : ""
+                        }. ${
+                          capacityHint ?? `${week.freeCount} van ${week.totalConfiguredCount} vrij`
+                        }${taken ? "" : " Fase kiezen."}`}
                         title={
-                          isVacation
-                            ? "Vakantieweek — open het menu om die toch speelbaar te maken"
-                            : weekAdvice?.blockReason ??
-                              weekAdvice?.warningWhileSelected ??
-                              week.sharedDayHint ??
-                              "Open het menu om de fase van deze week te kiezen"
+                          [
+                            isVacation
+                              ? "Vakantieweek — open het menu om die toch speelbaar te maken"
+                              : weekAdvice?.blockReason ??
+                                weekAdvice?.warningWhileSelected ??
+                                week.sharedDayHint ??
+                                "Open het menu om de fase van deze week te kiezen",
+                            capacityHint,
+                          ]
+                            .filter(Boolean)
+                            .join(" ")
                         }
                         className={cn(
                           "w-full h-full rounded-lg border p-2 min-h-[7.5rem] flex flex-col gap-1 text-left",
                           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          "transition-shadow hover:shadow-md",
-                          style.className,
+                          "relative transition-shadow hover:shadow-md",
+                          taken
+                            ? "border-slate-300 bg-slate-200 text-slate-700 shadow-inner"
+                            : style.className,
                           ringClass,
                         )}
                       >
+                        {taken ? (
+                          <Lock
+                            className="absolute right-1.5 top-2 h-3.5 w-3.5 text-slate-600"
+                            aria-hidden
+                          />
+                        ) : null}
                         {content}
                       </button>
                         </DropdownMenuTrigger>
@@ -1090,26 +1292,34 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
                             </DropdownMenuItem>
                           ) : (
                             <>
+                              {taken ? (
+                                <DropdownMenuItem disabled>
+                                  Week ligt vast door wedstrijden
+                                </DropdownMenuItem>
+                              ) : null}
                               <DropdownMenuItem
-                                disabled={!setup.systems.competition}
+                                disabled={taken || !setup.systems.competition}
                                 onSelect={() => setWeekPhase(monday, "competition")}
                               >
                                 Competitie ({phaseCounts.competition}/{phaseNeeds.competition})
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                disabled={!setup.systems.cup}
+                                disabled={taken || !setup.systems.cup}
                                 onSelect={() => setWeekPhase(monday, "cup")}
                               >
                                 Beker ({phaseCounts.cup}/{phaseNeeds.cup})
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                disabled={!setup.systems.playoffs}
+                                disabled={taken || !setup.systems.playoffs}
                                 onSelect={() => setWeekPhase(monday, "playoff")}
                               >
-                                Play-off ({phaseCounts.playoff}/{phaseNeeds.playoff})
+                                Play-off ({reservedPlayoffCount}/{phaseNeeds.playoff})
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem onSelect={() => setWeekPhase(monday, "free")}>
+                              <DropdownMenuItem
+                                disabled={taken}
+                                onSelect={() => setWeekPhase(monday, "free")}
+                              >
                                 Vrijhouden (geen wedstrijden)
                               </DropdownMenuItem>
                               <DropdownMenuItem
@@ -1164,7 +1374,7 @@ const SeasonCalendarPage: React.FC<SeasonCalendarPageProps> = ({
 
       <SeasonStepSection
         step={4}
-        title="Preview speelmomenten"
+        title="Play-offagenda"
         headingId="season-preview-section-heading"
         className="border-t border-primary/20 pt-6"
         contentClassName="space-y-4"

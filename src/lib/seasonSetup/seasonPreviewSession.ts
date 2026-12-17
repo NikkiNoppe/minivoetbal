@@ -80,6 +80,7 @@ export type RunSeasonPreviewInput = {
   teams: TeamLike[];
   plan: SeasonPlan | null;
   allowDualMatchWeek?: boolean;
+  scope?: "full" | "playoffs";
   /** Optioneel: vóór packing (bv. cache clear + plan rebuild). */
   prepare?: () => Promise<SeasonPlan | null>;
 };
@@ -121,6 +122,7 @@ export async function runSeasonPreviewGeneration(
       teams: input.teams,
       plan,
       allowDualMatchWeek: input.allowDualMatchWeek,
+      scope: input.scope,
       onProgress: (p) => {
         if (!isCurrent()) return;
         patchSession({ progress: p });

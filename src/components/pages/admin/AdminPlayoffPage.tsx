@@ -630,11 +630,11 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
     if (isHome) {
       if (match.home_team_name) return match.home_team_name;
       if (match.home_position) return `${match.home_position}e`;
-      return 'Onbekend';
+      return "Open";
     } else {
       if (match.away_team_name) return match.away_team_name;
       if (match.away_position) return `${match.away_position}e`;
-      return 'Onbekend';
+      return "Open";
     }
   };
 

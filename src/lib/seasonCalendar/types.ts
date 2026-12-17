@@ -77,6 +77,10 @@ export type SeasonWeekPlan = {
   /** Gedeelde week: beker + competitie op verschillende speeldagen. */
   sharedDayHint?: string | null;
   label?: string;
+  /** Wedstrijden die al in de kalender staan op deze week. */
+  occupiedCompetition?: number;
+  occupiedCup?: number;
+  occupiedPlayoff?: number;
 };
 
 export type SeasonDemand = {
@@ -138,6 +142,11 @@ export type SeasonPlan = {
   };
   rationale: string[];
   notes: string[];
+  /**
+   * Wedstrijden die in een normale speelweek passen.
+   * Standby-slots (alleen open als een ander slot geblokkeerd is) tellen niet mee.
+   */
+  standardWeekMatches: number;
 };
 
 export type ReserveCupWeeksResult = {

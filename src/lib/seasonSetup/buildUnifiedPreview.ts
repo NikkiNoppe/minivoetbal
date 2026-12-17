@@ -4,6 +4,8 @@ import { competitionService } from "@/services/match/competitionService";
 import { bekerService } from "@/services/match/cupService";
 import { playoffService } from "@/services/match/playoffService";
 import { loadSlotPlanningContext } from "@/services/match/slotPlanningContext";
+import { fetchMatchesForSession } from "@/services/core/matchesSessionBulk";
+import { buildPlayoffProFormaRows, type ProFormaSlot } from "./playoffProForma";
 import { buildSeasonSetupFormat } from "./normalize";
 import { resolveCupTeamCount } from "./estimates";
 import {
@@ -703,6 +705,184 @@ async function previewCupSection(input: {
   }
 }
 
+function slotsForWeekday(
+  details: Array<{ venue: string; timeslot: { day_of_week?: number | null; start_time?: string | null; available_when_blocked_timeslot_id?: number | null } | null }>,
+  day: number,
+): ProFormaSlot[] {
+  return details
+    .filter((row) => {
+      const slot = row.timeslot;
+      if (!slot || slot.day_of_week !== day) return false;
+      if (slot.available_when_blocked_timeslot_id != null) return false;
+      return true;
+    })
+    .sort((a, b) =>
+      String(a.timeslot?.start_time ?? "").localeCompare(String(b.timeslot?.start_time ?? "")),
+    )
+    .map((row) => ({
+      time: String(row.timeslot?.start_time ?? "").slice(0, 5),
+      venue: row.venue,
+    }));
+}
+
+function matchdayCount(teamCount: number): number {
+  if (teamCount <= 1) return 0;
+  return teamCount % 2 === 0 ? teamCount - 1 : teamCount;
+}
+
+/** Alleen play-offs: competitie en beker komen uit de kalender, niet uit een nieuwe generator. */
+async function buildPlayoffOnlyPreview(input: {
+  setup: SeasonSetup;
+  seasonStart: string;
+  seasonEnd: string;
+  organizationId: number;
+  plan: SeasonPlan | null;
+  onProgress?: (progress: { percent: number; label: string }) => void;
+}): Promise<UnifiedSeasonPreview> {
+  const { setup, seasonStart, seasonEnd, organizationId, plan, onProgress } = input;
+  const start = seasonStart.slice(0, 10);
+  const end = seasonEnd.slice(0, 10);
+  const warnings: string[] = [];
+  const sections: UnifiedPreviewSection[] = [];
+
+  onProgress?.({ percent: 20, label: "Kalender lezen…" });
+  const stored = await fetchMatchesForSession({});
+  const inSeason = stored.filter((match) => {
+    const date = String(match.match_date ?? "").slice(0, 10);
+    return date >= start && date <= end;
+  });
+
+  const storedRows: UnifiedPreviewRow[] = inSeason.map((match) => {
+    const playoff = Boolean(match.is_playoff_match);
+    const cup = Boolean(match.is_cup_match);
+    const rawDate = String(match.match_date ?? "");
+    return {
+      phase: playoff ? "playoff" : cup ? "cup" : "competition",
+      speeldag: String(match.speeldag ?? (playoff ? "Play-off" : cup ? "Beker" : "Competitie")),
+      homeLabel: String(match.home_team_name ?? "—"),
+      awayLabel: String(match.away_team_name ?? "—"),
+      match_date: rawDate.slice(0, 10),
+      match_time: rawDate.includes("T") ? rawDate.slice(11, 16) : undefined,
+      venue: String(match.location ?? ""),
+      note: "Al in de kalender",
+      homeTeamId: typeof match.home_team_id === "number" ? match.home_team_id : null,
+      awayTeamId: typeof match.away_team_id === "number" ? match.away_team_id : null,
+    };
+  });
+
+  const storedPlayoffs = storedRows.filter((row) => row.phase === "playoff");
+  const storedCompetition = storedRows.filter((row) => row.phase === "competition").length;
+  const storedCup = storedRows.filter((row) => row.phase === "cup").length;
+  if (storedCompetition + storedCup > 0) {
+    warnings.push(
+      `Competitie (${storedCompetition}) en beker (${storedCup}) staan al in de kalender en worden niet opnieuw ingepland.`,
+    );
+  }
+
+  if (storedPlayoffs.length > 0) {
+    sections.push({
+      phase: "playoff",
+      label: "Play-offs",
+      success: true,
+      message: `${storedPlayoffs.length} play-offwedstrijden staan al in de kalender`,
+      rows: storedPlayoffs,
+    });
+    warnings.push(
+      "Er staan al play-offwedstrijden in dit seizoen. De voorlopige agenda wordt niet nog eens gemaakt.",
+    );
+    return {
+      sections,
+      rows: storedRows,
+      warnings,
+      commit: null,
+    };
+  }
+
+  if (!setup.systems.playoffs) {
+    return {
+      sections,
+      rows: storedRows,
+      warnings: [...warnings, "Zet play-offs aan bij Speelsystemen."],
+      commit: null,
+    };
+  }
+
+  onProgress?.({ percent: 55, label: "Voorlopige play-offagenda…" });
+  const topN = setup.playoffs.topTeams;
+  const bottomN = setup.playoffs.bottomTeams;
+  const rounds = setup.playoffs.rounds;
+  const needed = Math.max(matchdayCount(topN), matchdayCount(bottomN)) * rounds;
+  const weeks = (plan?.playoffWeeks ?? []).slice(0, needed);
+  const slotCtx = await loadSlotPlanningContext(organizationId);
+  const mondaySlots = slotsForWeekday(slotCtx.slotDetails, 1);
+  const tuesdaySlots = slotsForWeekday(slotCtx.slotDetails, 2);
+
+  if (weeks.length < needed) {
+    warnings.push(
+      `Play-offs hebben ${needed} speeldagen nodig, de kalender reserveert er ${weeks.length}. Wijs eerst genoeg vrije weken toe.`,
+    );
+  }
+  if (mondaySlots.length === 0 || tuesdaySlots.length === 0) {
+    warnings.push("Geen maandag- of dinsdagslots gevonden. De dagen kunnen dan niet afwisselen.");
+  }
+
+  const topPositions = Array.from({ length: topN }, (_, index) => index + 1);
+  const bottomPositions = Array.from({ length: bottomN }, (_, index) => topN + index + 1);
+  const rows = buildPlayoffProFormaRows({
+    weeks,
+    topPairs: playoffService.generatePlayoffRoundRobinMatches(topPositions, "top", rounds),
+    bottomPairs: playoffService.generatePlayoffRoundRobinMatches(bottomPositions, "bottom", rounds),
+    mondaySlots,
+    tuesdaySlots,
+  });
+
+  warnings.push(
+    "Voorlopige agenda: posities, nog geen ploegen. Oneven speeldag speelt de top op maandag en de bottom op dinsdag, de week erna omgekeerd. Na de competitie wijst de generator de ploegen toe volgens voorkeur.",
+  );
+
+  sections.push({
+    phase: "playoff",
+    label: "Play-offs",
+    success: rows.length > 0,
+    message:
+      rows.length > 0
+        ? `${rows.length} voorlopige wedstrijden (posities, ma/di wissel)`
+        : "Geen play-offweken gereserveerd.",
+    rows,
+  });
+
+  return {
+    sections,
+    rows: [...rows, ...storedRows],
+    warnings,
+    commit:
+      rows.length > 0
+        ? {
+            organizationId,
+            competitionPlan: null,
+            cupPlan: null,
+            playoffIntent: {
+              topPositions,
+              bottomPositions,
+              rounds,
+              startDate: seasonStart,
+              endDate: seasonEnd,
+              weeks,
+              slots: rows
+                .filter((row) => row.match_date && row.match_time && row.venue)
+                .map((row) => ({
+                  speeldag: row.speeldag,
+                  match_date: row.match_date,
+                  match_time: row.match_time ?? "",
+                  venue: row.venue ?? "",
+                  playoffType: row.speeldag.startsWith("Bottom") ? "bottom" as const : "top" as const,
+                })),
+            },
+          }
+        : null,
+  };
+}
+
 export async function buildUnifiedSeasonPreview(input: {
   setup: SeasonSetup;
   seasonStart: string;
@@ -712,11 +892,24 @@ export async function buildUnifiedSeasonPreview(input: {
   plan: SeasonPlan | null;
   /** Laatste redmiddel: max. 2×/week/ploeg, nooit dezelfde dag. */
   allowDualMatchWeek?: boolean;
+  /** playoffs = alleen voorlopige play-offagenda; competitie en beker blijven de kalender. */
+  scope?: "full" | "playoffs";
   onProgress?: (progress: { percent: number; label: string }) => void;
 }): Promise<UnifiedSeasonPreview> {
   const { setup, seasonStart, seasonEnd, organizationId, teams, plan } = input;
   const allowDualMatchWeek = Boolean(input.allowDualMatchWeek);
   const onProgress = input.onProgress;
+
+  if (input.scope === "playoffs") {
+    return buildPlayoffOnlyPreview({
+      setup,
+      seasonStart,
+      seasonEnd,
+      organizationId,
+      plan,
+      onProgress,
+    });
+  }
   const sections: UnifiedPreviewSection[] = [];
   const warnings: string[] = [];
 
@@ -1085,6 +1278,7 @@ export async function buildUnifiedSeasonPreview(input: {
         rounds,
         startDate: seasonStart,
         endDate: seasonEnd,
+        weeks: playoffWeeks,
       };
     }
   }

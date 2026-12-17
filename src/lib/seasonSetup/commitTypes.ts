@@ -16,6 +16,21 @@ export type UnifiedPlayoffCommitIntent = {
   rounds: number;
   startDate: string;
   endDate: string;
+  /** Maandagen van de voorlopige agenda. Leeg = generator zoekt zelf vrije weken. */
+  weeks?: string[];
+  /**
+   * Open slots uit de preview. Aanwezig = alleen speeldag, datum, tijd en locatie,
+   * zonder thuis/uit-positie.
+   */
+  slots?: UnifiedPlayoffSlot[];
+};
+
+export type UnifiedPlayoffSlot = {
+  speeldag: string;
+  match_date: string;
+  match_time: string;
+  venue: string;
+  playoffType: "top" | "bottom";
 };
 
 export type UnifiedSeasonCommitPayload = {

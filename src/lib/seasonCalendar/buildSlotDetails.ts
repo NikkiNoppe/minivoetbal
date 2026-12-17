@@ -3,6 +3,15 @@
 import type { SlotDetailLike } from "@/lib/seasonCalendar";
 import { normalizeVenueName } from "@/lib/utils";
 
+function standbyFor(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
 export function buildSlotDetailsFromSeasonData(seasonData: {
   venues?: Array<{ venue_id: number; name: string }>;
   venue_timeslots?: Array<Record<string, unknown>>;
@@ -31,6 +40,7 @@ export function buildSlotDetailsFromSeasonData(seasonData: {
         timeslot_id: typeof ts.timeslot_id === "number" ? ts.timeslot_id : undefined,
         valid_from: (ts.valid_from as string | null | undefined) ?? null,
         valid_until: (ts.valid_until as string | null | undefined) ?? null,
+        available_when_blocked_timeslot_id: standbyFor(ts.available_when_blocked_timeslot_id),
       },
     };
   });

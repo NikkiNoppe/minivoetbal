@@ -69,6 +69,13 @@ export interface HeadToHeadMatch {
 const fetchPlayoffMatches = async (organizationId: number): Promise<any[]> => {
   return (await fetchPublicMatches(organizationId))
     .filter(isPlayoffMatch)
+    .filter(
+      (match) =>
+        match.home_team_id != null ||
+        match.away_team_id != null ||
+        match.home_position != null ||
+        match.away_position != null,
+    )
     .sort(
       (a, b) =>
         new Date(a.match_date).getTime() - new Date(b.match_date).getTime(),

@@ -3,10 +3,12 @@ import {
   buildConfigWeekGrid,
   buildSeasonPlan,
   buildSeasonSlotGrids,
+  buildSlotDetailsFromSeasonData,
   capacityForWeek,
   reserveCupWeeks,
   resolveCupBracketSlotsPerWeek,
   resolveEffectiveSlotsPerWeek,
+  standardWeekMatchCount,
 } from "./index";
 import type { SlotDetailLike } from "./types";
 
@@ -268,6 +270,44 @@ describe("buildSeasonPlan", () => {
     expect(plan.sharedCupMondays).toBeDefined();
   });
 
+  it("laat het aantal play-offweken de rondes volgen, niet een oude handmatige lijst", () => {
+    const slots = makeSlots(7);
+    const manual: Record<string, "playoff"> = {};
+    for (let i = 0; i < 12; i += 1) {
+      const day = new Date("2026-09-07T12:00:00");
+      day.setDate(day.getDate() + i * 7);
+      const iso = day.toISOString().slice(0, 10);
+      manual[iso] = "playoff";
+    }
+    const plan = buildSeasonPlan({
+      seasonStart: "2026-09-01",
+      seasonEnd: "2027-04-30",
+      slotDetails: slots,
+      competitionMatches: 0,
+      cupTeamCount: 0,
+      playoffMatchdays: 4,
+      manualWeeks: manual,
+    });
+    expect(plan.playoffWeeks.length).toBe(4);
+    const pinned = plan.weeks.filter((w) => w.phases.includes("playoff"));
+    expect(pinned).toHaveLength(4);
+    expect(pinned.every((w) => plan.playoffWeeks.includes(w.weekMonday))).toBe(true);
+  });
+
+  it("houdt automatische play-offweken van de kaart tot ze gekozen zijn", () => {
+    const slots = makeSlots(7);
+    const plan = buildSeasonPlan({
+      seasonStart: "2026-09-01",
+      seasonEnd: "2027-04-30",
+      slotDetails: slots,
+      competitionMatches: 0,
+      cupTeamCount: 0,
+      playoffMatchdays: 4,
+    });
+    expect(plan.playoffWeeks.length).toBe(4);
+    expect(plan.weeks.some((w) => w.phases.includes("playoff"))).toBe(false);
+  });
+
   it("deelt bekerweken zodra er na de beker speelmomenten vrij blijven", () => {
     const slots = makeSlots(7);
 
@@ -429,5 +469,64 @@ describe("resolveCupBracketSlotsPerWeek", () => {
     expect(with12.requiredWeeks).toBeLessThan(with7.requiredWeeks);
     expect(with12.requiredWeeks).toBe(5);
     expect(with7.requiredWeeks).toBe(6);
+  });
+});
+
+describe("weekstrook volgt de kalender", () => {
+  it("zet bezette slots en de normale speelweek op het plan", () => {
+    const slots = makeSlots(10);
+    slots[9] = {
+      venue: "Hal A",
+      timeslot: {
+        timeslot_id: 10,
+        venue_id: 1,
+        day_of_week: 1,
+        start_time: "18:00",
+        available_when_blocked_timeslot_id: 1,
+      },
+    };
+    const plan = buildSeasonPlan({
+      seasonStart: "2026-09-07",
+      seasonEnd: "2026-09-20",
+      slotDetails: slots,
+      matches: [
+        {
+          match_date: "2026-09-07",
+          location: "Hal A",
+          match_time: "18:00",
+          is_cup_match: true,
+        },
+      ],
+      competitionMatches: 0,
+      cupTeamCount: 0,
+      playoffMatchdays: 0,
+    });
+    expect(plan.standardWeekMatches).toBe(9);
+    const filled = plan.weeks.find((w) => w.weekMonday === "2026-09-07");
+    expect(filled?.occupiedCup).toBeGreaterThan(0);
+    expect(filled?.occupiedCompetition).toBe(0);
+  });
+});
+
+describe("buildSlotDetailsFromSeasonData", () => {
+  it("geeft het standby-slot door en telt het niet als extra wedstrijd", () => {
+    const details = buildSlotDetailsFromSeasonData({
+      venues: [{ venue_id: 1, name: "Hal" }],
+      venue_timeslots: [
+        { timeslot_id: 8, venue_id: 1, day_of_week: 1, start_time: "21:00", priority: 1 },
+        {
+          timeslot_id: 9,
+          venue_id: 1,
+          day_of_week: 1,
+          start_time: "18:00",
+          priority: 2,
+          available_when_blocked_timeslot_id: 8,
+        },
+      ],
+    });
+    expect(standardWeekMatchCount(details)).toBe(1);
+    const open = buildConfigWeekGrid("2026-09-07", details, []);
+    expect(open.freeCount).toBe(1);
+    expect(open.totalConfiguredCount).toBe(2);
   });
 });

@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Loader2, Eye, Info, AlertCircle, CheckCircle2, Database, Sparkles } from "lucide-react";
+import { Loader2, Eye, Info, AlertCircle, CheckCircle2, Database } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AppAlertModal, InfoConfirmDescription } from "@/components/modals";
 import { getSuperAdminTenantById } from "@/config/superAdminTenants";
@@ -134,7 +134,7 @@ export interface SeasonUnifiedPreviewPanelProps {
   /** Voortgang tijdens genereren (percentage + label). */
   progress?: SeasonPreviewProgress | null;
   error?: string | null;
-  onGenerate: (opts?: { allowDualMatchWeek?: boolean }) => void;
+  onGenerate: (opts?: { scope?: "playoffs" }) => void;
   onConfirm?: () => void | Promise<void>;
   confirming?: boolean;
   disabled?: boolean;
@@ -151,6 +151,7 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
   disabled = false,
 }) => {
   const [filter, setFilter] = useState<UnifiedPreviewPhase | "all">("all");
+  const [hideScheduled, setHideScheduled] = useState(true);
   const [showByes, setShowByes] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
@@ -209,11 +210,14 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
     if (phaseFilter !== "all") {
       rows = rows.filter((r) => r.phase === phaseFilter);
     }
+    if (hideScheduled) {
+      rows = rows.filter((r) => r.phase !== "competition" && r.phase !== "cup");
+    }
     if (!showByes) {
       rows = rows.filter((r) => !isByePreviewRow(r));
     }
     return [...rows].sort(compareUnifiedPreviewRows);
-  }, [preview, filter, showByes]);
+  }, [preview, filter, showByes, hideScheduled]);
 
   useEffect(() => {
     if (filter === "vacation") setFilter("all");
@@ -232,7 +236,7 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
             type="button"
             className="w-full sm:w-auto min-h-[44px]"
             onClick={() => {
-              void onGenerate();
+              void onGenerate({ scope: "playoffs" });
             }}
             disabled={disabled || loading || confirming}
             loading={loading}
@@ -240,28 +244,24 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                Preview genereren…
+                Preview maken…
               </>
             ) : (
               <>
                 <Eye className="mr-2 h-4 w-4" aria-hidden />
-                Preview genereren
+                Preview play-offs
               </>
             )}
           </Button>
 
           <Button
             type="button"
-            variant="outline"
-            className="w-full sm:w-auto min-h-[44px] border-sky-400/70 text-sky-950 hover:bg-sky-50"
-            onClick={() => {
-              void onGenerate({ allowDualMatchWeek: true });
-            }}
-            disabled={disabled || loading || confirming}
-            aria-label="Schema forceren met max twee wedstrijden per week per ploeg, minstens twee dagen ertussen"
+            variant={hideScheduled ? "outline" : "default"}
+            className="w-full sm:w-auto min-h-[44px]"
+            onClick={() => setHideScheduled((value) => !value)}
+            aria-pressed={!hideScheduled}
           >
-            <Sparkles className="mr-2 h-4 w-4" aria-hidden />
-            Schema forceren (max. 2×/week)
+            {hideScheduled ? "Toon competitie en beker" : "Verberg competitie en beker"}
           </Button>
 
           {commitSummary?.canConfirm && onConfirm ? (
@@ -281,23 +281,29 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
               ) : (
                 <>
                   <Database className="mr-2 h-4 w-4" aria-hidden />
-                  Bevestigen en opslaan
+                  {preview?.commit?.playoffIntent &&
+                  !preview.commit.cupPlan?.length &&
+                  !preview.commit.competitionPlan?.length
+                    ? "Play-offs opslaan"
+                    : "Bevestigen en opslaan"}
                 </>
               )}
             </Button>
           ) : null}
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          Past de normale preview niet? Die probeert automatisch opnieuw met max.
-          2 wedstrijden per ploeg per week en minstens 2 dagen ertussen (ook t.o.v.
-          beker / doorstroming). “Schema forceren” doet dat meteen.
+        <p className="text-sm text-muted-foreground">
+          Preview play-offs toont alleen een voorlopige agenda. Er wordt niets
+          opgeslagen tot je de rijen hebt nagekeken en daarna Play-offs opslaan
+          kiest. Competitie en beker blijven ongemoeid en staan standaard verborgen.
+          De top en de bottom wisselen elke week van maandag naar dinsdag. Ploegen
+          en voorkeuren volgen pas na de competitie, via de generator.
         </p>
 
         {commitSummary?.canConfirm ? (
           <Alert className="border-emerald-300/60 bg-emerald-50/80">
             <CheckCircle2 className="h-4 w-4 text-emerald-800" aria-hidden />
-            <AlertTitle className="text-emerald-950">Klaar om op te slaan</AlertTitle>
+            <AlertTitle className="text-emerald-950">Nog niet opgeslagen</AlertTitle>
             <AlertDescription className="text-sm text-emerald-950/90 space-y-1">
               <p>
                 Organisatie: <span className="font-medium">{commitSummary.orgLabel}</span>{" "}
@@ -309,8 +315,9 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
                 ))}
               </ul>
               <p className="text-muted-foreground">
-                Dit schrijft de preview naar de database. Bestaande wedstrijden van hetzelfde type
-                blokkeren de import (eerst seizoen afsluiten).
+                Dit is nog een preview. Opslaan schrijft alleen speeldag, datum, tijdstip
+                en locatie. Thuis- en uitpositie blijven leeg. Bestaande competitie- en
+                bekerwedstrijden blijven staan.
               </p>
             </AlertDescription>
           </Alert>
@@ -338,7 +345,7 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
                   ) : null}
                 </>
               }
-              note="Volgorde: beker → competitie → play-offs. organization_id komt uit je sessie (Kuurne = 2). Bestaande wedstrijden worden niet overschreven."
+              note="Alleen speeldag, datum, tijdstip en locatie worden opgeslagen. Thuis- en uitpositie blijven leeg tot de generator na de competitie de ploegen toewijst. Bestaande competitie- en bekerwedstrijden worden niet overschreven."
             />
           }
           confirmAction={{
@@ -379,14 +386,14 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
               />
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-medium text-brand-dark">
-                  Preview wordt gegenereerd…
+                  Preview play-offs…
                   {typeof progress?.percent === "number"
                     ? ` ${Math.round(progress.percent)}%`
                     : ""}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {progress?.label ??
-                    "Beker, competitie en play-offs worden ingepland. Je mag van pagina wisselen — de preview blijft bewaard."}
+                    "De agenda wordt opgebouwd. Je mag van pagina wisselen — de preview blijft bewaard."}
                 </p>
               </div>
             </div>
@@ -484,22 +491,10 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
                                     className="min-h-[44px]"
                                     disabled={loading}
                                     onClick={() => {
-                                      void onGenerate();
+                                      void onGenerate({ scope: "playoffs" });
                                     }}
                                   >
-                                    Opnieuw genereren
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    className="min-h-[44px] border-sky-400/70 text-sky-950"
-                                    disabled={loading}
-                                    onClick={() => {
-                                      void onGenerate({ allowDualMatchWeek: true });
-                                    }}
-                                  >
-                                    Schema forceren (max. 2×/week)
+                                    Preview play-offs opnieuw
                                   </Button>
                                 </div>
                               ) : null}
@@ -526,9 +521,14 @@ const SeasonUnifiedPreviewPanel: React.FC<SeasonUnifiedPreviewPanelProps> = ({
                     ["blocked", "Gesloten"],
                   ] as const
                 ).map(([key, label]) => {
-                  const visible = preview.rows.filter(
-                    (r) => r.phase !== "vacation" && (showByes || !isByePreviewRow(r)),
-                  );
+                  const visible = preview.rows.filter((r) => {
+                    if (r.phase === "vacation") return false;
+                    if (!showByes && isByePreviewRow(r)) return false;
+                    if (hideScheduled && (r.phase === "competition" || r.phase === "cup")) {
+                      return false;
+                    }
+                    return true;
+                  });
                   const count =
                     key === "all"
                       ? visible.length

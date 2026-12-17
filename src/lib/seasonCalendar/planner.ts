@@ -20,6 +20,7 @@ import {
   capacityForWeek,
   summarizeEffectiveCapacity,
 } from "./slotGrid";
+import { standardWeekMatchCount } from "./weekStripStatus";
 import type {
   OccupancyMatchLike,
   ReserveCupWeeksResult,
@@ -27,6 +28,7 @@ import type {
   SeasonPlan,
   SeasonWeekPlan,
   SlotDetailLike,
+  WeekSlotGrid,
 } from "./types";
 import type { SlotUnavailability } from "@/types/slotUnavailability";
 
@@ -376,15 +378,26 @@ export function buildSeasonPlan(
       .filter((m) => usable.includes(m))
       .sort();
   const manualCup = manualFor("cup");
-  const manualPlayoff = manualFor("playoff");
   const manualCompetition = manualFor("competition");
+  const manualPlayoff = manualFor("playoff");
 
-  // (a) Playoffs: handmatig gekozen weken, anders de laatste N bruikbare weken
+  // (a) Playoffs: precies het aantal speeldagen van de gekozen rondes.
+  // Een handmatige keuze vult dat aantal. Zonder keuze blijven de laatste
+  // vrije weken alleen als voorstel voor de generator — niet op de kaart.
   const playoffNeed = Math.max(0, Math.floor(input.playoffMatchdays));
+  const openForPlayoff = usable.filter((monday) => {
+    const grid = grids.get(monday);
+    if (!grid) return false;
+    return grid.occupiedCompetition === 0 && grid.occupiedCup === 0;
+  });
+  const pinnedPlayoff = manualPlayoff.slice(0, playoffNeed);
+  const pinnedPlayoffSet = new Set(pinnedPlayoff);
+  const padCount = Math.max(0, playoffNeed - pinnedPlayoff.length);
+  const padSource = openForPlayoff.filter((monday) => !pinnedPlayoffSet.has(monday));
   const playoffWeeks =
-    manualPlayoff.length > 0
-      ? manualPlayoff
-      : usable.slice(Math.max(0, usable.length - playoffNeed));
+    playoffNeed <= 0
+      ? []
+      : [...pinnedPlayoff, ...padSource.slice(padSource.length - padCount)].sort();
   const playoffSet = new Set(playoffWeeks);
 
   // (a2) Competitievraag in weken (nodig vóór de bekerkeuze bij "competitie eerst").
@@ -500,6 +513,12 @@ export function buildSeasonPlan(
     allMondays.filter((m) => isDateInVacationPeriod(m, vacations)),
   );
 
+  const occupancyOf = (grid: WeekSlotGrid | undefined) => ({
+    occupiedCompetition: grid?.occupiedCompetition ?? 0,
+    occupiedCup: grid?.occupiedCup ?? 0,
+    occupiedPlayoff: grid?.occupiedPlayoff ?? 0,
+  });
+
   const weekPlans: SeasonWeekPlan[] = allMondays.map((weekMonday) => {
     const g = grids.get(weekMonday);
     const remaining = g?.configAvailableCount ?? 0;
@@ -521,6 +540,7 @@ export function buildSeasonPlan(
         reservedPlayoffSlots: 0,
         sharedDayHint: null,
         label: "vakantie",
+        ...occupancyOf(g),
       };
     }
     if (!g) {
@@ -535,12 +555,15 @@ export function buildSeasonPlan(
         reservedPlayoffSlots: 0,
         sharedDayHint: null,
         label: "geblokkeerd",
+        ...occupancyOf(g),
       };
     }
     const phases: SeasonWeekPlan["phases"] = [];
     if (g.freeCount <= 0 && g.configAvailableCount <= 0) phases.push("blocked");
     if (cupSet.has(weekMonday)) phases.push("cup");
-    if (playoffSet.has(weekMonday)) phases.push("playoff");
+    // Alleen een gekozen play-offweek op de kaart. Het automatische voorstel
+    // blijft in playoffWeeks voor de generator, maar de week blijft Vrij.
+    if (pinnedPlayoffSet.has(weekMonday)) phases.push("playoff");
     if (competitionSet.has(weekMonday)) phases.push("competition");
     if (phases.length === 0) phases.push(g.freeCount > 0 ? "free" : "blocked");
 
@@ -564,6 +587,7 @@ export function buildSeasonPlan(
       reservedCompetitionSlots: compSlots,
       sharedDayHint: isShared ? sharedHint : null,
       label: isShared ? `gedeeld (${sharedHint ?? "zelfde week"})` : phases.join("+"),
+      ...occupancyOf(g),
     };
   });
 
@@ -658,6 +682,7 @@ export function buildSeasonPlan(
     },
     rationale: [...rationale, ...cup.rationale],
     notes: [...notes, ...cup.notes],
+    standardWeekMatches: standardWeekMatchCount(input.slotDetails),
   };
 }
 

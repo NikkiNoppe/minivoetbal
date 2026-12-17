@@ -289,27 +289,35 @@ export const playoffService = {
     start_date: string,
     end_date: string,
     organizationId?: number,
+    preferredWeeks?: string[],
   ): Promise<{ success: boolean; message: string }> {
     try {
-      const existingPlayoffs = (await fetchMatchesForSession({})).filter(
-        (m) => m.is_playoff_match,
-      );
+      const windowStart = start_date.slice(0, 10);
+      const windowEnd = end_date.slice(0, 10);
+      const existingPlayoffs = (await fetchMatchesForSession({})).filter((m) => {
+        if (!m.is_playoff_match || !m.match_date) return false;
+        const date = String(m.match_date).slice(0, 10);
+        return date >= windowStart && date <= windowEnd;
+      });
       if (existingPlayoffs.length > 0) {
         return {
           success: false,
           message:
-            "Er bestaan al playoffwedstrijden. Sluit eerst het seizoen af via SuperAdmin → Platform → Seizoen afsluiten.",
+            "Er staan al play-offwedstrijden in dit seizoen. Sluit het seizoen eerst af via SuperAdmin → Platform → Seizoen afsluiten.",
         };
       }
 
       const seasonValidation = await this.validateSeasonData(organizationId);
       if (!seasonValidation.isValid) return { success: false, message: seasonValidation.message! };
       
-      const playingWeeks = await this.generatePlayoffWeeks(
-        start_date,
-        end_date,
-        organizationId,
-      );
+      const reserved = (preferredWeeks ?? [])
+        .map((monday) => monday.slice(0, 10))
+        .filter((monday) => monday >= windowStart && monday <= windowEnd)
+        .sort();
+      const playingWeeks =
+        reserved.length > 0
+          ? reserved
+          : await this.generatePlayoffWeeks(start_date, end_date, organizationId);
       if (playingWeeks.length === 0) return { success: false, message: "Geen beschikbare speelweken binnen de geselecteerde periode." };
 
       // Get timeslots per day - PO1 on Monday (day 1), PO2 on Tuesday (day 2)
