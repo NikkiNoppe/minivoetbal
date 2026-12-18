@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Loader2, AlertCircle, Users} from "lucide-react";
+import { Plus, Loader2, AlertCircle, Users, FileSpreadsheet } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PUBLIC_CARD_CLASS } from "@/components/layout";
 import PlayersList from "./components/PlayersList";
@@ -17,6 +17,14 @@ import { cn } from "@/lib/utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { InlineRetry } from "@/components/modals/matches/inline-player-retry";
 import { isTeamRosterFull } from "./utils/playerUtils";
+import { supabase } from "@/integrations/supabase/client";
+import { getRpcSessionArgs } from "@/lib/authSession";
+import {
+  buildPlayerRosterExcel,
+  downloadBlob,
+  type RosterExportPayload,
+} from "@/lib/playerRosterExcel";
+import { toast } from "sonner";
 
 const PlayerPage: React.FC = () => {
   const { user: authUser } = useAuth();
@@ -49,6 +57,7 @@ const PlayerPage: React.FC = () => {
   const { transferPlayer, isTransferring } = useTransferPlayer(refreshPlayers);
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferPlayerId, setTransferPlayerId] = useState<number | null>(null);
+  const [exporting, setExporting] = useState(false);
   
   // Memoized values to prevent unnecessary re-renders
   const isAdmin = useMemo(() => authUser?.role === "admin", [authUser?.role]);
@@ -82,6 +91,37 @@ const PlayerPage: React.FC = () => {
       setNewPlayer({ firstName: "", lastName: "", birthDate: "" });
     }
   }, [setDialogOpen, setEditDialogOpen, setEditingPlayer, setNewPlayer]);
+
+  const handleExportPlayers = useCallback(async () => {
+    setExporting(true);
+    try {
+      const { data, error: exportError } = await supabase.rpc("get_player_roster_export_for_session", {
+        ...getRpcSessionArgs(),
+      });
+      if (exportError) throw exportError;
+      const payload = (data ?? null) as RosterExportPayload | null;
+      if (!payload || payload.error) {
+        toast.error(payload?.error || "Excel maken mislukt");
+        return;
+      }
+      const playerCount = payload.teams.reduce((sum, team) => sum + team.players.length, 0);
+      if (playerCount === 0) {
+        toast.error("Geen spelers om te exporteren");
+        return;
+      }
+      downloadBlob(buildPlayerRosterExcel(payload, formatDate), "spelers-per-ploeg.xlsx");
+      const changes = payload.events.length;
+      toast.success(
+        changes > 0
+          ? `${playerCount} spelers geëxporteerd, ${changes} mutaties`
+          : `${playerCount} spelers geëxporteerd`,
+      );
+    } catch {
+      toast.error("Excel maken mislukt");
+    } finally {
+      setExporting(false);
+    }
+  }, [formatDate]);
 
   const handleTeamSelectChange = useCallback((value: string) => {
     if (value === "all" || value === "") {
@@ -137,6 +177,24 @@ const PlayerPage: React.FC = () => {
     ))
   ], [teams]);
 
+  const exportButton = (
+    <Button
+      type="button"
+      variant="outline"
+      className="min-h-[44px] w-full md:w-auto"
+      onClick={() => void handleExportPlayers()}
+      disabled={loading || exporting}
+      aria-label="Spelers exporteren naar Excel, gesorteerd per ploeg"
+    >
+      {exporting ? (
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+      )}
+      Excel
+    </Button>
+  );
+
   const addPlayerButton = showAddButton ? (
     <Button
       onClick={handleOpenAddDialog}
@@ -185,7 +243,10 @@ const PlayerPage: React.FC = () => {
                   </div>
                 )}
               </div>
-              {addPlayerButton && <div className="pt-2">{addPlayerButton}</div>}
+              <div className="flex flex-col gap-2 pt-2">
+                {exportButton}
+                {addPlayerButton}
+              </div>
             </div>
 
             <div className="hidden md:flex md:items-end md:gap-4">
@@ -213,7 +274,10 @@ const PlayerPage: React.FC = () => {
                   )}
                 </div>
               </div>
-              {addPlayerButton && <div className="flex-shrink-0">{addPlayerButton}</div>}
+              <div className="flex shrink-0 items-end gap-2">
+                {exportButton}
+                {addPlayerButton}
+              </div>
             </div>
           </CardContent>
         </Card>

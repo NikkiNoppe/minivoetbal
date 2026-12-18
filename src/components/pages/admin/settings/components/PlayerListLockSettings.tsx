@@ -25,9 +25,11 @@ import {
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
 import { useSeasonDataScope } from "@/hooks/useSeasonDataScope";
+import { formatDateShort } from "@/lib/dateUtils";
 import { cn } from "@/lib/utils";
 import { PUBLIC_CARD_CLASS, SectionIcon } from "@/components/layout";
 import {
+  buildPlayerListLockTimeline,
   buildSuggestedSeasonLockPeriod,
   getPlayerListLockScheduleStatus,
   nextEmptyLockPeriod,
@@ -38,6 +40,7 @@ import {
   type PlayerListLockPeriod,
   type PlayerListLockScheduleStatus,
   type PlayerListLockSettingValue,
+  type PlayerListLockTimelineRow,
 } from "@/lib/playerListLockUtils";
 import { PlayerListLockContext } from "@/context/PlayerListLockContext";
 import {
@@ -59,15 +62,37 @@ const STATUS_BADGE_CLASS: Record<PlayerListLockScheduleStatus, string> = {
   expired: "bg-muted text-muted-foreground",
 };
 
-function periodHint(index: number, total: number): string {
-  if (total <= 1) return "Seizoen";
-  if (index === 0) return "Regulier seizoen";
-  if (index === total - 1) return "Play-offs";
-  return `Periode ${index + 1}`;
+function closedAriaName(period: PlayerListLockPeriod, index: number): string {
+  const name = period.label?.trim();
+  return name ? `Gesloten ${name}` : `Gesloten periode ${index + 1}`;
 }
 
-function periodDisplayLabel(period: PlayerListLockPeriod, index: number, total: number): string {
-  return period.label?.trim() || periodHint(index, total);
+function formatTimelineDate(value: string | null): string {
+  return value ? formatDateShort(value) : "—";
+}
+
+function TimelineStatus({ row }: { row: PlayerListLockTimelineRow }) {
+  const closed = row.kind === "closed";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Badge
+        variant="outline"
+        className={cn(
+          "rounded-full",
+          closed
+            ? "border-destructive/20 bg-destructive/10 text-destructive"
+            : "border-emerald-600/30 bg-emerald-50 text-emerald-800",
+        )}
+      >
+        {closed ? "Gesloten" : "Open"}
+      </Badge>
+      {row.containsToday ? (
+        <Badge variant="secondary" className="rounded-full">
+          Nu
+        </Badge>
+      ) : null}
+    </div>
+  );
 }
 
 function toFingerprint(lockEnabled: boolean, periods: PlayerListLockPeriod[]): string {
@@ -110,6 +135,15 @@ const PlayerListLockSettings: React.FC = () => {
   const currentFingerprint = useMemo(
     () => toFingerprint(lockEnabled, periods),
     [lockEnabled, periods],
+  );
+
+  const timeline = useMemo(
+    () =>
+      buildPlayerListLockTimeline(periods, {
+        seasonStart,
+        seasonEnd,
+      }),
+    [periods, seasonStart, seasonEnd],
   );
 
   useEffect(() => {
@@ -350,8 +384,8 @@ const PlayerListLockSettings: React.FC = () => {
               Spelerslijst vergrendeling
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Vul periodes in om de spelerslijst te vergrendelen voor teammanagers. Zonder
-              periodes blijft de lijst open.
+              Alleen gesloten periodes worden bewaard. Open vensters liggen ertussen en
+              zijn niet bewerkbaar. Zonder einddatum blijft de lijst daarna gesloten.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -376,15 +410,6 @@ const PlayerListLockSettings: React.FC = () => {
             </AlertDescription>
           </Alert>
         )}
-        {savedScheduleStatus === "active" && (
-          <Alert className="border-destructive/20 bg-destructive/5">
-            <Lock className="h-4 w-4 text-destructive" aria-hidden />
-            <AlertDescription className="text-sm text-foreground">
-              Spelerslijst is nu vergrendeld. Teammanagers kunnen geen spelers meer
-              toevoegen, wijzigen of verwijderen. Admins blijven altijd bevoegd.
-            </AlertDescription>
-          </Alert>
-        )}
         <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-sm font-semibold text-brand-dark">
@@ -403,28 +428,44 @@ const PlayerListLockSettings: React.FC = () => {
           </div>
 
           <div className="space-y-3 md:hidden">
-            {periods.map((period, index) => {
-              const hint = periodHint(index, periods.length);
-              const ariaName = periodDisplayLabel(period, index, periods.length);
+            {timeline.map((row) => {
+              if (row.kind === "open") {
+                return (
+                  <div
+                    key={`lock-open-mobile-${row.from ?? "start"}-${row.until ?? "end"}`}
+                    className={cn(
+                      "rounded-lg border border-emerald-600/20 bg-emerald-50/80 p-3 space-y-2",
+                      row.containsToday && "ring-2 ring-emerald-600/40",
+                    )}
+                    aria-current={row.containsToday ? "true" : undefined}
+                  >
+                    <TimelineStatus row={row} />
+                    <p className="text-sm text-muted-foreground">
+                      Teammanagers kunnen wijzigen van {formatTimelineDate(row.from)} tot{" "}
+                      {formatTimelineDate(row.until)}.
+                    </p>
+                  </div>
+                );
+              }
+
+              const period = periods[row.periodIndex];
+              const ariaName = closedAriaName(period, row.periodIndex);
               return (
                 <div
-                  key={`lock-period-mobile-${index}`}
-                  className="rounded-lg border border-primary/10 p-3 space-y-2"
+                  key={`lock-period-mobile-${row.periodIndex}`}
+                  className={cn(
+                    "rounded-lg border border-primary/10 p-3 space-y-2",
+                    row.containsToday && "bg-destructive/5",
+                  )}
+                  aria-current={row.containsToday ? "true" : undefined}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <Input
-                      id={`lock-label-mobile-${index}`}
-                      aria-label={`Label periode ${index + 1}`}
-                      placeholder={hint}
-                      value={period.label ?? ""}
-                      onChange={(e) => updatePeriod(index, { label: e.target.value })}
-                      className="min-h-[44px]"
-                    />
+                    <TimelineStatus row={row} />
                     <Button
                       type="button"
                       variant="unstyled"
                       className="btn btn--icon btn--danger shrink-0 min-h-[44px] min-w-[44px]"
-                      onClick={() => removePeriod(index)}
+                      onClick={() => removePeriod(row.periodIndex)}
                       aria-label={`${ariaName} verwijderen`}
                       disabled={
                         periods.length <= 1 && !period.from && !period.until && !period.label
@@ -433,30 +474,43 @@ const PlayerListLockSettings: React.FC = () => {
                       <Trash2 className="h-4 w-4" aria-hidden />
                     </Button>
                   </div>
+                  <div className="space-y-1">
+                    <Label htmlFor={`lock-label-mobile-${row.periodIndex}`} className="text-xs">
+                      Naam
+                    </Label>
+                    <Input
+                      id={`lock-label-mobile-${row.periodIndex}`}
+                      aria-label={`Naam ${ariaName}`}
+                      placeholder="bv. competitie"
+                      value={period.label ?? ""}
+                      onChange={(e) => updatePeriod(row.periodIndex, { label: e.target.value })}
+                      className="min-h-[44px]"
+                    />
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label htmlFor={`lock-from-mobile-${index}`} className="text-xs">
+                      <Label htmlFor={`lock-from-mobile-${row.periodIndex}`} className="text-xs">
                         Vanaf
                       </Label>
                       <Input
-                        id={`lock-from-mobile-${index}`}
+                        id={`lock-from-mobile-${row.periodIndex}`}
                         type="date"
                         aria-label={`${ariaName} vanaf`}
                         value={period.from}
-                        onChange={(e) => updatePeriod(index, { from: e.target.value })}
+                        onChange={(e) => updatePeriod(row.periodIndex, { from: e.target.value })}
                         className="min-h-[44px]"
                       />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor={`lock-until-mobile-${index}`} className="text-xs">
-                        Tot
+                      <Label htmlFor={`lock-until-mobile-${row.periodIndex}`} className="text-xs">
+                        Tot en met
                       </Label>
                       <Input
-                        id={`lock-until-mobile-${index}`}
+                        id={`lock-until-mobile-${row.periodIndex}`}
                         type="date"
                         aria-label={`${ariaName} tot`}
                         value={period.until ?? ""}
-                        onChange={(e) => updatePeriod(index, { until: e.target.value })}
+                        onChange={(e) => updatePeriod(row.periodIndex, { until: e.target.value })}
                         className="min-h-[44px]"
                         min={period.from || undefined}
                       />
@@ -471,64 +525,96 @@ const PlayerListLockSettings: React.FC = () => {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="h-10 text-xs font-medium w-[7rem]">Label</TableHead>
+                  <TableHead className="h-10 text-xs font-medium w-[9.5rem]">Status</TableHead>
+                  <TableHead className="h-10 text-xs font-medium w-[10rem]">Naam</TableHead>
                   <TableHead className="h-10 text-xs font-medium">Vanaf</TableHead>
-                  <TableHead className="h-10 text-xs font-medium">Tot</TableHead>
+                  <TableHead className="h-10 text-xs font-medium">Tot en met</TableHead>
                   <TableHead className="h-10 w-12">
                     <span className="sr-only">Verwijderen</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {periods.map((period, index) => {
-                  const hint = periodHint(index, periods.length);
-                  const ariaName = periodDisplayLabel(period, index, periods.length);
-                  return (
-                  <TableRow key={`lock-period-${index}`}>
-                    <TableCell className="py-2">
-                      <Input
-                        id={`lock-label-${index}`}
-                        aria-label={`Label periode ${index + 1}`}
-                        placeholder={hint}
-                        value={period.label ?? ""}
-                        onChange={(e) => updatePeriod(index, { label: e.target.value })}
-                        className="min-h-[44px] min-w-[9rem] max-w-[14rem]"
-                      />
-                    </TableCell>
-                    <TableCell className="py-2">
-                      <Input
-                        id={`lock-from-${index}`}
-                        type="date"
-                        aria-label={`${ariaName} vanaf`}
-                        value={period.from}
-                        onChange={(e) => updatePeriod(index, { from: e.target.value })}
-                        className="min-h-[44px] max-w-[11rem]"
-                      />
-                    </TableCell>
-                    <TableCell className="py-2">
-                      <Input
-                        id={`lock-until-${index}`}
-                        type="date"
-                        aria-label={`${ariaName} tot`}
-                        value={period.until ?? ""}
-                        onChange={(e) => updatePeriod(index, { until: e.target.value })}
-                        className="min-h-[44px] max-w-[11rem]"
-                        min={period.from || undefined}
-                      />
-                    </TableCell>
-                    <TableCell className="py-2">
-                      <Button
-                        type="button"
-                        variant="unstyled"
-                        className="btn btn--icon btn--danger"
-                        onClick={() => removePeriod(index)}
-                        aria-label={`${ariaName} verwijderen`}
-                        disabled={periods.length <= 1 && !period.from && !period.until && !period.label}
+                {timeline.map((row) => {
+                  if (row.kind === "open") {
+                    return (
+                      <TableRow
+                        key={`lock-open-${row.from ?? "start"}-${row.until ?? "end"}`}
+                        className={
+                          row.containsToday ? "bg-emerald-100/80" : "bg-emerald-50/70"
+                        }
+                        aria-current={row.containsToday ? "true" : undefined}
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
+                        <TableCell className="py-2">
+                          <TimelineStatus row={row} />
+                        </TableCell>
+                        <TableCell className="py-2 text-sm text-emerald-900/80">
+                          Teammanagers kunnen wijzigen
+                        </TableCell>
+                        <TableCell className="py-2 text-sm">{formatTimelineDate(row.from)}</TableCell>
+                        <TableCell className="py-2 text-sm">{formatTimelineDate(row.until)}</TableCell>
+                        <TableCell className="py-2" />
+                      </TableRow>
+                    );
+                  }
+
+                  const period = periods[row.periodIndex];
+                  const ariaName = closedAriaName(period, row.periodIndex);
+                  return (
+                    <TableRow
+                      key={`lock-period-${row.periodIndex}`}
+                      className={cn(row.containsToday && "bg-destructive/5")}
+                      aria-current={row.containsToday ? "true" : undefined}
+                    >
+                      <TableCell className="py-2">
+                        <TimelineStatus row={row} />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          id={`lock-label-${row.periodIndex}`}
+                          aria-label={`Naam ${ariaName}`}
+                          placeholder="bv. competitie"
+                          value={period.label ?? ""}
+                          onChange={(e) => updatePeriod(row.periodIndex, { label: e.target.value })}
+                          className="min-h-[44px] min-w-[9rem] max-w-[14rem]"
+                        />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          id={`lock-from-${row.periodIndex}`}
+                          type="date"
+                          aria-label={`${ariaName} vanaf`}
+                          value={period.from}
+                          onChange={(e) => updatePeriod(row.periodIndex, { from: e.target.value })}
+                          className="min-h-[44px] max-w-[11rem]"
+                        />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Input
+                          id={`lock-until-${row.periodIndex}`}
+                          type="date"
+                          aria-label={`${ariaName} tot`}
+                          value={period.until ?? ""}
+                          onChange={(e) => updatePeriod(row.periodIndex, { until: e.target.value })}
+                          className="min-h-[44px] max-w-[11rem]"
+                          min={period.from || undefined}
+                        />
+                      </TableCell>
+                      <TableCell className="py-2">
+                        <Button
+                          type="button"
+                          variant="unstyled"
+                          className="btn btn--icon btn--danger min-h-[44px] min-w-[44px]"
+                          onClick={() => removePeriod(row.periodIndex)}
+                          aria-label={`${ariaName} verwijderen`}
+                          disabled={
+                            periods.length <= 1 && !period.from && !period.until && !period.label
+                          }
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
               </TableBody>

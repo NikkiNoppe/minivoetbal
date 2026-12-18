@@ -1289,6 +1289,10 @@ export type Database = {
           yellow_cards: number
         }[]
       }
+      get_player_roster_export_for_session: {
+        Args: { p_session_token: string }
+        Returns: Json
+      }
       get_players_for_session: {
         Args: { p_session_token: string; p_team_id?: number }
         Returns: {

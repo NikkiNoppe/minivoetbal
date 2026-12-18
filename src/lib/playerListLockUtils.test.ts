@@ -11,6 +11,7 @@ import {
   buildSuggestedSeasonLockPeriod,
   appendSuggestedPlayoffLockPeriod,
   nextEmptyLockPeriod,
+  buildPlayerListLockTimeline,
 } from "./playerListLockUtils";
 
 const day = (iso: string) => new Date(`${iso}T12:00:00`);
@@ -182,5 +183,54 @@ describe("suggested lock periods from season", () => {
     expect(
       nextEmptyLockPeriod([{ from: "2026-09-01", until: "2026-12-24" }]),
     ).toEqual({ from: "2026-12-25", until: null, label: null });
+  });
+});
+
+describe("buildPlayerListLockTimeline", () => {
+  const periods = [
+    { from: "2025-09-01", until: "2025-12-24", label: "competitie" },
+    { from: "2026-01-15", until: "2026-06-30", label: null },
+  ];
+
+  it("toont open vensters tussen en rond gesloten periodes", () => {
+    const rows = buildPlayerListLockTimeline(periods, {
+      seasonStart: "2025-08-31",
+      seasonEnd: "2026-06-30",
+      referenceDate: day("2026-01-05"),
+    });
+
+    expect(rows).toEqual([
+      { kind: "open", from: "2025-08-31", until: "2025-08-31", containsToday: false },
+      { kind: "closed", periodIndex: 0, containsToday: false },
+      { kind: "open", from: "2025-12-25", until: "2026-01-14", containsToday: true },
+      { kind: "closed", periodIndex: 1, containsToday: false },
+    ]);
+  });
+
+  it("slaat een open rij over als periodes op elkaar aansluiten", () => {
+    const rows = buildPlayerListLockTimeline(
+      [
+        { from: "2026-09-01", until: "2026-12-15", label: null },
+        { from: "2026-12-16", until: "2027-01-06", label: null },
+      ],
+      { referenceDate: day("2026-12-20") },
+    );
+
+    expect(rows.filter((row) => row.kind === "open")).toEqual([
+      { kind: "open", from: null, until: "2026-08-31", containsToday: false },
+      { kind: "open", from: "2027-01-07", until: null, containsToday: false },
+    ]);
+  });
+
+  it("toont geen open rij na een sluiting zonder einddatum", () => {
+    const rows = buildPlayerListLockTimeline(
+      [{ from: "2026-09-01", until: null, label: null }],
+      { seasonStart: "2026-08-31", seasonEnd: "2027-06-30", referenceDate: day("2026-10-01") },
+    );
+
+    expect(rows).toEqual([
+      { kind: "open", from: "2026-08-31", until: "2026-08-31", containsToday: false },
+      { kind: "closed", periodIndex: 0, containsToday: true },
+    ]);
   });
 });

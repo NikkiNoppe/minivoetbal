@@ -344,6 +344,115 @@ export function appendSuggestedPlayoffLockPeriod(
   return [...base, { from: playoffFrom, until: end, label: "Play-offs" }];
 }
 
+export type PlayerListLockTimelineRow =
+  | {
+      kind: "closed";
+      /** Index in de bewerkbare lijst, niet de gesorteerde volgorde. */
+      periodIndex: number;
+      containsToday: boolean;
+    }
+  | {
+      kind: "open";
+      from: string | null;
+      until: string | null;
+      containsToday: boolean;
+    };
+
+function localIsoDate(date: Date): string {
+  const day = startOfLocalDay(date);
+  const y = day.getFullYear();
+  const m = String(day.getMonth() + 1).padStart(2, "0");
+  const d = String(day.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function rangeContainsToday(from: string | null, until: string | null, today: string): boolean {
+  if (!from && !until) return false;
+  if (from && today < from) return false;
+  if (until && today > until) return false;
+  return true;
+}
+
+/**
+ * Tijdlijn voor de instellingen: gesloten rijen zijn de opgeslagen periodes,
+ * open rijen zijn de gaten ertussen (niet opgeslagen). Datums zijn inclusief.
+ * Zonder einddatum blijft alles daarna gesloten. Aansluitende periodes geven geen open rij.
+ */
+export function buildPlayerListLockTimeline(
+  periods: PlayerListLockPeriod[],
+  options?: {
+    seasonStart?: string | null;
+    seasonEnd?: string | null;
+    referenceDate?: Date;
+  },
+): PlayerListLockTimelineRow[] {
+  const referenceDate = options?.referenceDate ?? new Date();
+  const today = localIsoDate(referenceDate);
+  const seasonStart = options?.seasonStart?.trim() || null;
+  const seasonEnd = options?.seasonEnd?.trim() || null;
+
+  const indexed = periods.map((period, periodIndex) => ({ period, periodIndex }));
+  const filled = indexed
+    .filter((row) => row.period.from.trim().length > 0)
+    .sort(
+      (a, b) =>
+        a.period.from.localeCompare(b.period.from) || a.periodIndex - b.periodIndex,
+    );
+  const drafts = indexed.filter((row) => row.period.from.trim().length === 0);
+  const rows: PlayerListLockTimelineRow[] = [];
+
+  const pushOpen = (from: string | null, until: string | null) => {
+    if (from && until && from > until) return;
+    if (!from && !until) return;
+    rows.push({
+      kind: "open",
+      from,
+      until,
+      containsToday: rangeContainsToday(from, until, today),
+    });
+  };
+
+  if (filled.length === 0) {
+    if (seasonStart || seasonEnd) pushOpen(seasonStart, seasonEnd);
+  } else {
+    const firstFrom = filled[0].period.from.trim();
+    if (seasonStart && seasonStart < firstFrom) {
+      pushOpen(seasonStart, subtractDaysIso(firstFrom, 1));
+    } else if (!seasonStart) {
+      pushOpen(null, subtractDaysIso(firstFrom, 1));
+    }
+
+    filled.forEach((row, index) => {
+      const from = row.period.from.trim();
+      const until = row.period.until?.trim() || null;
+      rows.push({
+        kind: "closed",
+        periodIndex: row.periodIndex,
+        containsToday: isDateInLockPeriod({ from, until, label: row.period.label }, referenceDate),
+      });
+
+      const next = filled[index + 1];
+      if (!next) {
+        if (!until) return;
+        const openFrom = addDaysIso(until, 1);
+        if (!openFrom) return;
+        if (seasonEnd && seasonEnd >= openFrom) pushOpen(openFrom, seasonEnd);
+        else if (!seasonEnd) pushOpen(openFrom, null);
+        return;
+      }
+
+      if (!until) return;
+      pushOpen(addDaysIso(until, 1), subtractDaysIso(next.period.from.trim(), 1));
+    });
+  }
+
+  for (const draft of drafts) {
+    rows.push({ kind: "closed", periodIndex: draft.periodIndex, containsToday: false });
+  }
+
+  return rows;
+}
+
 /** Volgende lege rij: start na laatste "tot", anders leeg. */
 export function nextEmptyLockPeriod(periods: PlayerListLockPeriod[]): PlayerListLockPeriod {
   const filled = periods.filter((p) => p.from.trim().length > 0);
