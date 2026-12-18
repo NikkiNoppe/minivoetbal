@@ -126,16 +126,39 @@ export function cupVrWinnerLabel(vrNumber: number): string {
   return `Winnaar VR-${vrNumber}`;
 }
 
+export type CupBracketRound =
+  | "voorronde"
+  | "zestiende"
+  | "achtste"
+  | "kwart"
+  | "halve"
+  | "finale";
+
+/** Ronde uit unique_number. KF-/HF-/FIN zijn dezelfde rondes als QF-/SF-/FINAL. */
+export function cupRoundFromUnique(
+  uniqueNumber: string | null | undefined,
+): CupBracketRound | null {
+  if (!uniqueNumber) return null;
+  if (uniqueNumber.startsWith("VR-")) return "voorronde";
+  if (uniqueNumber.startsWith("1/16-")) return "zestiende";
+  if (uniqueNumber.startsWith("1/8-")) return "achtste";
+  if (uniqueNumber.startsWith("QF-") || uniqueNumber.startsWith("KF-")) return "kwart";
+  if (uniqueNumber.startsWith("SF-") || uniqueNumber.startsWith("HF-")) return "halve";
+  if (uniqueNumber === "FINAL" || uniqueNumber === "FIN") return "finale";
+  return null;
+}
+
 /** Badge-tekst per wedstrijd (Voorronde 1, 1/8 · 3, …). */
 export function cupRoundBadgeFromUnique(uniqueNumber: string | null | undefined): string | null {
   if (!uniqueNumber) return null;
   const n = extractCupMatchNumber(uniqueNumber);
-  if (uniqueNumber.startsWith("VR-")) return n > 0 ? `Voorronde ${n}` : "Voorronde";
-  if (uniqueNumber.startsWith("1/16-")) return n > 0 ? `1/16 · ${n}` : "1/16 finale";
-  if (uniqueNumber.startsWith("1/8-")) return n > 0 ? `1/8 · ${n}` : "Achtste finale";
-  if (uniqueNumber.startsWith("QF-")) return n > 0 ? `Kwart · ${n}` : "Kwartfinale";
-  if (uniqueNumber.startsWith("SF-")) return n > 0 ? `Halve · ${n}` : "Halve finale";
-  if (uniqueNumber === "FINAL") return "Finale";
+  const round = cupRoundFromUnique(uniqueNumber);
+  if (round === "voorronde") return n > 0 ? `Voorronde ${n}` : "Voorronde";
+  if (round === "zestiende") return n > 0 ? `1/16 · ${n}` : "1/16 finale";
+  if (round === "achtste") return n > 0 ? `1/8 · ${n}` : "Achtste finale";
+  if (round === "kwart") return n > 0 ? `Kwart · ${n}` : "Kwartfinale";
+  if (round === "halve") return n > 0 ? `Halve · ${n}` : "Halve finale";
+  if (round === "finale") return "Finale";
   return null;
 }
 

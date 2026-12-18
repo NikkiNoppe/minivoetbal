@@ -105,7 +105,21 @@ type ScheduleMatchdayGroup = {
   title: string;
   dateLabel: string;
   matches: MatchData[];
+  complete: boolean;
 };
+
+function isMatchdayComplete(matches: MatchData[]): boolean {
+  return (
+    matches.length > 0 &&
+    matches.every(
+      (match) =>
+        match.homeScore !== undefined &&
+        match.homeScore !== null &&
+        match.awayScore !== undefined &&
+        match.awayScore !== null,
+    )
+  );
+}
 
 type ScheduleReeksGroup = {
   name: string | null;
@@ -204,11 +218,19 @@ const MatchGroup = memo(({
   title,
   dateLabel,
   matches,
-}: ScheduleMatchdayGroup) => (
-  <AccordionItem value={value} className={SCHEDULE_ACCORDION_ITEM}>
+  compact = false,
+}: ScheduleMatchdayGroup & { compact?: boolean }) => (
+  <AccordionItem
+    value={value}
+    className={compact ? "border-b border-brand-light last:border-b-0" : SCHEDULE_ACCORDION_ITEM}
+  >
     <AccordionTrigger
       variant="plain"
-      className={cn(SCHEDULE_TRIGGER, SCHEDULE_TRIGGER_ACTIVE, "px-4 gap-3")}
+      className={cn(
+        SCHEDULE_TRIGGER,
+        SCHEDULE_TRIGGER_ACTIVE,
+        compact ? "px-3 gap-2" : "px-4 gap-3",
+      )}
     >
       <span className="text-left flex-1 min-w-0 truncate">{title}</span>
       {dateLabel ? (
@@ -225,6 +247,59 @@ const MatchGroup = memo(({
   </AccordionItem>
 ));
 MatchGroup.displayName = "MatchGroup";
+
+const PlayedWeeks = memo(({
+  days,
+  sectionOpen,
+  onSectionChange,
+  openWeek,
+  onOpenWeek,
+}: {
+  days: ScheduleMatchdayGroup[];
+  sectionOpen: boolean;
+  onSectionChange: (open: boolean) => void;
+  openWeek: string;
+  onOpenWeek: (value: string) => void;
+}) => {
+  if (days.length === 0) return null;
+  const first = days[0]?.title.replace("Speelweek ", "") ?? "";
+  const last = days[days.length - 1]?.title.replace("Speelweek ", "") ?? "";
+  const range = first === last ? first : `${first}–${last}`;
+
+  return (
+    <Accordion
+      type="single"
+      collapsible
+      value={sectionOpen ? "played" : ""}
+      onValueChange={(value) => onSectionChange(value === "played")}
+    >
+      <AccordionItem value="played" className={SCHEDULE_ACCORDION_ITEM}>
+        <AccordionTrigger
+          variant="plain"
+          className={cn(SCHEDULE_TRIGGER, SCHEDULE_TRIGGER_ACTIVE, "px-4 gap-3")}
+        >
+          <span className="text-left flex-1 min-w-0 truncate">Gespeelde speelweken</span>
+          <span className="text-xs font-normal text-muted-foreground shrink-0 tabular-nums">
+            {days.length} · {range}
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="!p-0 border-t border-brand-light bg-card">
+          <Accordion
+            type="single"
+            collapsible
+            value={days.some((day) => day.value === openWeek) ? openWeek : ""}
+            onValueChange={onOpenWeek}
+          >
+            {days.map((day) => (
+              <MatchGroup key={day.value} {...day} compact />
+            ))}
+          </Accordion>
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  );
+});
+PlayedWeeks.displayName = "PlayedWeeks";
 
 const EMPTY_MATCHES: MatchData[] = [];
 
@@ -289,6 +364,12 @@ const CompetitiePage: React.FC = () => {
   );
   const [selectedReeks, setSelectedReeks] = useState("all");
   const [openSpeeldagByReeks, setOpenSpeeldagByReeks] = useState<
+    Record<string, string>
+  >({});
+  const [playedSectionByReeks, setPlayedSectionByReeks] = useState<
+    Record<string, boolean>
+  >({});
+  const [openPlayedWeekByReeks, setOpenPlayedWeekByReeks] = useState<
     Record<string, string>
   >({});
 
@@ -470,9 +551,10 @@ const CompetitiePage: React.FC = () => {
               : formatCalendarWeekLabel(monday);
           return {
             value: `${reeksKey || "all"}::week:${monday}`,
-            title: `Speeldag ${speeldagNr}`,
+            title: `Speelweek ${speeldagNr}`,
             dateLabel,
             matches: dayMatches,
+            complete: isMatchdayComplete(dayMatches),
           };
         });
 
@@ -495,14 +577,7 @@ const CompetitiePage: React.FC = () => {
       const key = reeks.name ?? "all";
       let open = "";
       for (const day of reeks.matchdays) {
-        const isCompleted = day.matches.every(
-          (match) =>
-            match.homeScore !== undefined &&
-            match.homeScore !== null &&
-            match.awayScore !== undefined &&
-            match.awayScore !== null,
-        );
-        if (!isCompleted && day.matches.length > 0) {
+        if (!day.complete && day.matches.length > 0) {
           open = day.value;
           break;
         }
@@ -536,6 +611,8 @@ const CompetitiePage: React.FC = () => {
 
   useEffect(() => {
     setOpenSpeeldagByReeks(defaultOpenByReeks);
+    setPlayedSectionByReeks({});
+    setOpenPlayedWeekByReeks({});
   }, [selectedTeam, selectedReeks, matchdayKeysSignature, defaultOpenSignature, defaultOpenByReeks]);
 
   const handleAccordionChange = useCallback((reeksKey: string) => {
@@ -707,7 +784,19 @@ const CompetitiePage: React.FC = () => {
           <div className="space-y-6">
             {groupedMatches.map((reeks) => {
               const reeksKey = reeks.name ?? "all";
-              const reeksValues = reeks.matchdays.map((day) => day.value);
+              const formattedDays = reeks.matchdays.map((day) => ({
+                ...day,
+                matches: day.matches.map((match) => ({
+                  ...match,
+                  date: formatDutchDayShort(match.date),
+                })),
+              }));
+              const playedDays = formattedDays.filter((day) => day.complete);
+              let upcomingDays = formattedDays.filter((day) => !day.complete);
+              if (upcomingDays.length === 0 && playedDays.length > 0) {
+                upcomingDays = [playedDays[playedDays.length - 1]];
+                playedDays.pop();
+              }
               const openValue = openSpeeldagByReeks[reeksKey] ?? "";
               return (
                 <div key={reeksKey} className="space-y-2">
@@ -716,26 +805,38 @@ const CompetitiePage: React.FC = () => {
                       {reeks.displayName}
                     </h3>
                   ) : null}
-                  <Accordion
-                    type="single"
-                    collapsible
-                    value={reeksValues.includes(openValue) ? openValue : ""}
-                    onValueChange={handleAccordionChange(reeksKey)}
-                    className="space-y-3"
-                  >
-                    {reeks.matchdays.map((day) => (
-                      <MatchGroup
-                        key={day.value}
-                        value={day.value}
-                        title={day.title}
-                        dateLabel={day.dateLabel}
-                        matches={day.matches.map((m) => ({
-                          ...m,
-                          date: formatDutchDayShort(m.date),
-                        }))}
-                      />
-                    ))}
-                  </Accordion>
+                  <div className="space-y-3">
+                    <PlayedWeeks
+                      days={playedDays}
+                      sectionOpen={playedSectionByReeks[reeksKey] ?? false}
+                      onSectionChange={(open) =>
+                        setPlayedSectionByReeks((prev) => ({
+                          ...prev,
+                          [reeksKey]: open,
+                        }))
+                      }
+                      openWeek={openPlayedWeekByReeks[reeksKey] ?? ""}
+                      onOpenWeek={(value) =>
+                        setOpenPlayedWeekByReeks((prev) => ({
+                          ...prev,
+                          [reeksKey]: value,
+                        }))
+                      }
+                    />
+                    {upcomingDays.length > 0 ? (
+                      <Accordion
+                        type="single"
+                        collapsible
+                        value={upcomingDays.some((day) => day.value === openValue) ? openValue : ""}
+                        onValueChange={handleAccordionChange(reeksKey)}
+                        className="space-y-3"
+                      >
+                        {upcomingDays.map((day) => (
+                          <MatchGroup key={day.value} {...day} />
+                        ))}
+                      </Accordion>
+                    ) : null}
+                  </div>
                 </div>
               );
             })}

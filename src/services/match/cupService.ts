@@ -27,6 +27,7 @@ import {
   buildNextRoundPrefill,
   buildVrWinnerSlotMap,
   cupRoundBadgeFromUnique,
+  cupRoundFromUnique,
   cupVrWinnerLabel,
   extractCupMatchNumber,
   isCupWinnerPlaceholderName,
@@ -1243,11 +1244,13 @@ export const bekerService = {
   },
 
   groupMatchesByRound(matches: any[]): TournamentBracket {
-    const voorronde = matches.filter((m) => m.unique_number?.startsWith("VR-"));
-    const achtste_finales = matches.filter((m) => m.unique_number?.startsWith("1/8-"));
-    const kwartfinales = matches.filter((m) => m.unique_number?.startsWith("QF-"));
-    const halve_finales = matches.filter((m) => m.unique_number?.startsWith("SF-"));
-    const finale = matches.find((m) => m.unique_number === "FINAL") || null;
+    const roundOf = (match: { unique_number?: string | null }) =>
+      cupRoundFromUnique(match.unique_number);
+    const voorronde = matches.filter((m) => roundOf(m) === "voorronde");
+    const achtste_finales = matches.filter((m) => roundOf(m) === "achtste");
+    const kwartfinales = matches.filter((m) => roundOf(m) === "kwart");
+    const halve_finales = matches.filter((m) => roundOf(m) === "halve");
+    const finale = matches.find((m) => roundOf(m) === "finale") || null;
 
     return {
       voorronde,

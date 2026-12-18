@@ -52,9 +52,9 @@ export const sortCupMatches = (matches: MatchFormData[]): MatchFormData[] => {
     if (uniqueNumber.startsWith("VR-")) return 0;
     if (uniqueNumber.startsWith("1/16-")) return 1;
     if (uniqueNumber.startsWith("1/8-")) return 2;
-    if (uniqueNumber.startsWith("QF-")) return 3;
-    if (uniqueNumber.startsWith("SF-")) return 4;
-    if (uniqueNumber === "FINAL") return 5;
+    if (uniqueNumber.startsWith("QF-") || uniqueNumber.startsWith("KF-")) return 3;
+    if (uniqueNumber.startsWith("SF-") || uniqueNumber.startsWith("HF-")) return 4;
+    if (uniqueNumber === "FINAL" || uniqueNumber === "FIN") return 5;
     return 99;
   };
 
@@ -180,9 +180,9 @@ export const getCupRoundName = (uniqueNumber: string): string => {
   if (uniqueNumber.startsWith("VR-")) return "Voorronde";
   if (uniqueNumber.startsWith("1/16-")) return "Zestiende Finales";
   if (uniqueNumber.startsWith("1/8-")) return "Achtste Finales";
-  if (uniqueNumber.startsWith("QF-")) return "Kwart Finales";
-  if (uniqueNumber.startsWith("SF-")) return "Halve Finales";
-  if (uniqueNumber === "FINAL") return "Finale";
+  if (uniqueNumber.startsWith("QF-") || uniqueNumber.startsWith("KF-")) return "Kwart Finales";
+  if (uniqueNumber.startsWith("SF-") || uniqueNumber.startsWith("HF-")) return "Halve Finales";
+  if (uniqueNumber === "FINAL" || uniqueNumber === "FIN") return "Finale";
   return "Andere";
 };
 

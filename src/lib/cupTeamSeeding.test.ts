@@ -110,6 +110,9 @@ describe("buildVrWinnerSlotMap / badges", () => {
     expect(cupVrWinnerLabel(1)).toBe("Winnaar VR-1");
     expect(cupRoundBadgeFromUnique("VR-4")).toBe("Voorronde 4");
     expect(cupRoundBadgeFromUnique("1/8-3")).toBe("1/8 · 3");
+    expect(cupRoundBadgeFromUnique("KF-4")).toBe("Kwart · 4");
+    expect(cupRoundBadgeFromUnique("HF-1")).toBe("Halve · 1");
+    expect(cupRoundBadgeFromUnique("FIN")).toBe("Finale");
   });
 });
 
