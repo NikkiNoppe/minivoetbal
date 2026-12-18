@@ -401,7 +401,7 @@ const Header: React.FC<HeaderProps> = ({
             </nav>
           )}
 
-          <div className="absolute left-1/2 -translate-x-1/2 min-[1220px]:hidden">
+          <div className="absolute left-1/2 -translate-x-[calc(50%+16px)] min-[1220px]:hidden">
             <Logo onClick={handleLogoClick} />
           </div>
 
