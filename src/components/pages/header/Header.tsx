@@ -377,7 +377,7 @@ const Header: React.FC<HeaderProps> = ({
             {isAuthenticated && hasSidebar && (
               <SidebarTrigger className="p-2 rounded-md transition-all sidebar-trigger" />
             )}
-            <div className="hidden lg:block shrink-0">
+            <div className="hidden min-[1220px]:block shrink-0">
               <Logo onClick={handleLogoClick} />
             </div>
             {/* Ingelogde snelkoppelingen zijn beschikbaar via de zijbalk — niet meer duplicaat in de header op desktop. */}
@@ -385,7 +385,7 @@ const Header: React.FC<HeaderProps> = ({
 
           {visiblePublicItems.length > 0 && (
             <nav
-              className="hidden lg:flex absolute left-1/2 -translate-x-1/2 items-center gap-1"
+              className="hidden min-[1220px]:flex absolute left-1/2 -translate-x-1/2 items-center gap-1"
               aria-label="Hoofdnavigatie"
             >
               {visiblePublicItems.map((item) => (
@@ -401,7 +401,7 @@ const Header: React.FC<HeaderProps> = ({
             </nav>
           )}
 
-          <div className="absolute left-1/2 -translate-x-1/2 lg:hidden">
+          <div className="absolute left-1/2 -translate-x-1/2 min-[1220px]:hidden">
             <Logo onClick={handleLogoClick} />
           </div>
 
@@ -484,7 +484,7 @@ const Header: React.FC<HeaderProps> = ({
               >
                 <div className="space-y-6">
                 {visiblePublicItems.length > 0 && (
-                  <div className="lg:hidden">
+                  <div className="min-[1220px]:hidden">
                     {isAuthenticated ? (
                       <Accordion type="multiple" defaultValue={[]} className="space-y-2">
                         <AccordionItem value="public-info" className="border-none">

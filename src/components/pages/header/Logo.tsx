@@ -56,9 +56,9 @@ const Logo: React.FC<LogoProps> = ({ onClick }) => {
           type="button"
           aria-label="Wissel van competitie"
           title="Wissel van competitie"
-          className={`absolute -right-7 flex h-11 w-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${organizationSlug === "kuurne"
+          className={`absolute -right-7 flex h-11 w-7 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${organizationSlug === "kuurne"
             ? "bg-zinc-100 !text-zinc-800 hover:bg-zinc-200 data-[state=open]:bg-zinc-200"
-            : "text-white/70 hover:bg-white/10 hover:text-white data-[state=open]:bg-white/10 data-[state=open]:text-white"}`}
+            : "bg-white/15 !text-white hover:bg-white/25 data-[state=open]:bg-white/25"}`}
         >
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </button>
