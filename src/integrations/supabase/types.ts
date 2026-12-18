@@ -364,6 +364,69 @@ export type Database = {
         }
         Relationships: []
       }
+      player_roster_events: {
+        Row: {
+          birth_date: string
+          date_known: boolean
+          event_id: number
+          event_type: string
+          first_name: string
+          from_team_id: number | null
+          from_team_name: string | null
+          last_name: string
+          note: string | null
+          occurred_at: string
+          organization_id: number
+          player_id: number | null
+          season_label: string | null
+          team_id: number | null
+          team_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          birth_date: string
+          date_known?: boolean
+          event_id?: never
+          event_type: string
+          first_name: string
+          from_team_id?: number | null
+          from_team_name?: string | null
+          last_name: string
+          note?: string | null
+          occurred_at?: string
+          organization_id: number
+          player_id?: number | null
+          season_label?: string | null
+          team_id?: number | null
+          team_name?: string | null
+        }
+        Update: {
+          birth_date?: string
+          date_known?: boolean
+          event_id?: never
+          event_type?: string
+          first_name?: string
+          from_team_id?: number | null
+          from_team_name?: string | null
+          last_name?: string
+          note?: string | null
+          occurred_at?: string
+          organization_id?: number
+          player_id?: number | null
+          season_label?: string | null
+          team_id?: number | null
+          team_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "player_roster_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       players: {
         Row: {
           birth_date: string
