@@ -57,11 +57,11 @@ export const ORGANIZATION_PUBLIC_CONTENT: Record<string, OrganizationPublicConte
   harelbeke: {
     algemeen: {
       title: 'Minivoetbal Harelbeke',
-      subtitle: 'De officiële minivoetbalcompetitie van Harelbeke en Bavikhove sinds 1979',
+      subtitle: 'De officiële minivoetbalcompetitie van Harelbeke en Bavikhove – 50ste seizoen',
       aboutParagraph:
-        'Opgericht in 1979 is de Harelbeekse Minivoetbal Competitie uitgegroeid tot de grootste minivoetbalcompetitie van Harelbeke. Elk seizoen nemen tal van teams uit Harelbeke en omgeving deel.',
+        'De Harelbeekse Minivoetbal Competitie is aan haar 50ste seizoen toe en is uitgegroeid tot de grootste minivoetbalcompetitie van Harelbeke. Elk seizoen nemen tal van teams uit Harelbeke en omgeving deel.',
     },
-    footerTagline: 'Minivoetbalcompetitie sinds 1979.',
+    footerTagline: 'Minivoetbal Harelbeke – 50ste seizoen.',
     footerContacts: HARELBEKE_FOOTER_CONTACTS,
     profileFinancial: {
       seasonDepositTarget: 600,
