@@ -302,7 +302,7 @@ export const ROUTE_META: Record<string, RouteMeta> = {
   [PUBLIC_ROUTES.algemeen]: {
     title: 'Minivoetbal Harelbeke',
     description:
-      'Nieuws en info over de Harelbeekse Minivoetbal Competitie. De grootste minivoetbalcompetitie van Harelbeke beleeft haar 50ste seizoen, met teams uit Harelbeke en Bavikhove.',
+      'Nieuws en info over de Harelbeekse Minivoetbal Competitie. De grootste minivoetbalcompetitie van Harelbeke sinds 1979, met teams uit Harelbeke en Bavikhove.',
     requiresAuth: false,
     requiresAdmin: false,
   },
