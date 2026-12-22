@@ -481,13 +481,15 @@ export const playoffService = {
 
   // NEW: Finalize playoffs - assign actual teams based on current standings
   async finalizePlayoffs(
-    standingsMap: Map<number, number> // position -> team_id
+    standingsMap: Map<number, number>, // position -> team_id
+    organizationId: number
   ): Promise<{ success: boolean; message: string }> {
     try {
       const playoffMatches = (await fetchMatchesForSession({}))
         .filter(
           (m) =>
             m.is_playoff_match &&
+            m.season_label == null && Number(m.organization_id) === organizationId &&
             !m.is_playoff_finalized &&
             m.home_position != null,
         );
@@ -549,10 +551,10 @@ export const playoffService = {
   },
 
   // NEW: Unfinalize playoffs - revert to position-based (clear team assignments)
-  async unfinalizePlayoffs(): Promise<{ success: boolean; message: string }> {
+  async unfinalizePlayoffs(organizationId: number): Promise<{ success: boolean; message: string }> {
     try {
       const playoffMatches = (await fetchMatchesForSession({})).filter(
-        (m) => m.is_playoff_match && m.is_playoff_finalized,
+        (m) => m.is_playoff_match && m.season_label == null && Number(m.organization_id) === organizationId && m.is_playoff_finalized,
       );
 
       if (playoffMatches.length === 0) {
@@ -589,8 +591,10 @@ export const playoffService = {
   },
 
   // NEW: Get playoff matches with team names resolved
-  async getPlayoffMatches(): Promise<PlayoffMatch[]> {
-    const matches = (await fetchMatchesForSession({})).filter((m) => m.is_playoff_match);
+  async getPlayoffMatches(organizationId: number): Promise<PlayoffMatch[]> {
+    const matches = (await fetchMatchesForSession({})).filter((m) =>
+      m.is_playoff_match && m.season_label == null && Number(m.organization_id) === organizationId,
+    );
 
     if (matches.length === 0) {
       return [];

@@ -21,6 +21,9 @@ import { seasonService } from "@/services/seasonService";
 import { fetchCupMatchesForSession } from "@/services/core/matchesSessionFetch";
 import { cn } from "@/lib/utils";
 import { splitPlayoffGroups } from "@/lib/seasonSetup";
+import { openPlayoffService } from "@/services/match/openPlayoffService";
+import type { OpenPlayoffPreview } from "@/lib/playoffs/fillOpenPlayoffSlots";
+import OpenPlayoffPreviewCard from "./OpenPlayoffPreviewCard";
 
 interface TeamStanding {
   team_id: number;
@@ -49,8 +52,8 @@ interface WeekData {
   matches?: PlayoffMatch[];
 }
 
-type PlayoffStatus = 'none' | 'concept' | 'finalized';
-type ConfirmAction = 'finalize' | 'unfinalize' | null;
+type PlayoffStatus = 'none' | 'open' | 'concept' | 'finalized';
+type ConfirmAction = 'finalize' | 'unfinalize' | 'fill' | 'reset' | null;
 
 // Helper functions - gebruik UTC voor consistentie met database opslag
 const getWeekMonday = (dateStr: string): string => {
@@ -126,7 +129,7 @@ const WorkflowStepper = ({
   }];
   const getStepState = (stepId: string) => {
     const statusOrder = ['none', 'concept', 'finalized'];
-    const currentIndex = statusOrder.indexOf(status);
+    const currentIndex = statusOrder.indexOf(status === 'open' ? 'concept' : status);
     const stepIndex = statusOrder.indexOf(stepId);
     if (stepIndex < currentIndex) return 'completed';
     if (stepIndex === currentIndex) return 'current';
@@ -317,6 +320,7 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
   const [standings, setStandings] = useState<TeamStanding[]>([]);
   const [playoffMatches, setPlayoffMatches] = useState<PlayoffMatch[]>([]);
   const [playoffStatus, setPlayoffStatus] = useState<PlayoffStatus>('none');
+  const [openPreview, setOpenPreview] = useState<OpenPlayoffPreview | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -341,6 +345,9 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
 
   useEffect(() => {
     if (!orgQueryEnabled) return;
+    setOpenPreview(null);
+    setPlayoffMatches([]);
+    setPlayoffStatus('none');
     void loadInitialData();
   }, [orgQueryEnabled, organizationId]);
 
@@ -366,12 +373,14 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
           position: s.position,
         })),
       );
-      const playoffData = await playoffService.getPlayoffMatches();
+      const playoffData = await playoffService.getPlayoffMatches(organizationId);
       setPlayoffMatches(playoffData);
       if (playoffData.length === 0) {
         setPlayoffStatus('none');
       } else if (playoffData.some(m => m.is_playoff_finalized)) {
         setPlayoffStatus('finalized');
+      } else if (playoffData.every(m => m.home_position == null && m.away_position == null && m.home_team_id == null && m.away_team_id == null)) {
+        setPlayoffStatus('open');
       } else {
         setPlayoffStatus('concept');
       }
@@ -549,7 +558,7 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
       standings.forEach(team => {
         standingsMap.set(team.position, team.team_id);
       });
-      const result = await playoffService.finalizePlayoffs(standingsMap);
+      const result = await playoffService.finalizePlayoffs(standingsMap, organizationId);
       if (result.success) {
         toast({
           title: "Playoffs gefinaliseerd",
@@ -579,7 +588,7 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
   const handleUnfinalizePlayoffs = async () => {
     setActionLoading(true);
     try {
-      const result = await playoffService.unfinalizePlayoffs();
+      const result = await playoffService.unfinalizePlayoffs(organizationId);
       if (result.success) {
         toast({
           title: "Finalisatie ongedaan gemaakt",
@@ -606,6 +615,32 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
     }
   };
 
+  const handlePreviewOpenPlayoffs = async () => {
+    if (!orgQueryEnabled || organizationId == null) return;
+    setActionLoading(true);
+    setOpenPreview(null);
+    try {
+      setOpenPreview(await openPlayoffService.previewFillOpenSlots(organizationId));
+    } catch (error) {
+      toast({ title: "Voorbeeld niet beschikbaar", description: error instanceof Error ? error.message : "Genereren mislukt.", variant: "destructive" });
+    } finally { setActionLoading(false); }
+  };
+
+  const handleOpenPlayoffAction = async (action: 'fill' | 'reset') => {
+    if (!orgQueryEnabled || organizationId == null || (action === 'fill' && !openPreview)) return;
+    setActionLoading(true);
+    try {
+      if (action === 'fill') await openPlayoffService.applyFillOpenSlots(openPreview!, organizationId);
+      else await openPlayoffService.resetToOpenSlots();
+      setOpenPreview(null);
+      await loadInitialData();
+      toast({title: action === 'fill' ? 'Play-offs ingevuld' : 'Play-offmomenten weer open'});
+    } catch (error) {
+      setOpenPreview(null);
+      toast({title: "Niet opgeslagen", description: error instanceof Error ? error.message : "De actie is mislukt.", variant: "destructive"});
+    } finally { setActionLoading(false); setConfirmAction(null); }
+  };
+
   const handleConfirmedAction = async () => {
     // Sla de huidige actie op VOORDAT we iets doen
     const action = confirmAction;
@@ -614,6 +649,10 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
     // Sluit dialoog NIET automatisch - laat de handlers dat doen
     // Voer de actie uit en wacht tot deze klaar is
     switch (action) {
+      case 'fill':
+      case 'reset':
+        await handleOpenPlayoffAction(action);
+        break;
       case 'finalize':
         await handleFinalizePlayoffs();
         break;
@@ -641,6 +680,16 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
   const hasPlayoffMatches = playoffMatches.length > 0;
   
   const confirmDialogContent = {
+    fill: {
+      title: 'Dit voorbeeld invullen?',
+      description: 'De ploegen en posities uit dit voorbeeld worden opgeslagen. De wedstrijden worden daarna zichtbaar op de publieke play-offpagina. Als de competitie nog loopt, kan de eindstand nog veranderen.',
+      actionLabel: 'Bevestigen en invullen', variant: 'default' as const,
+    },
+    reset: {
+      title: 'Terug naar open momenten?',
+      description: 'De ploegen en posities worden gewist. Datum, uur en locatie blijven behouden. Dit kan alleen zolang er nog geen play-offuitslagen zijn ingevuld.',
+      actionLabel: 'Terugzetten', variant: 'default' as const,
+    },
     finalize: {
       title: 'Playoffs Finaliseren?',
       description: 'Teams worden definitief toegewezen op basis van de huidige stand. Zorg dat de competitie is afgelopen.',
@@ -755,6 +804,11 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
               </div>}
           </CardContent>
         </Card>
+
+        {playoffStatus === 'open' && <OpenPlayoffPreviewCard
+          preview={openPreview} busy={actionLoading || loading}
+          onGenerate={handlePreviewOpenPlayoffs} onConfirm={() => setConfirmAction('fill')}
+        />}
 
         {/* Playoff Configuration & Generation */}
         {playoffStatus === 'none' && <Card>
@@ -907,9 +961,9 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
                       <li>• PO2 wedstrijden: {playoffMatches.filter(m => m.playoff_type === 'bottom').length}</li>
                     </ul>
                   </div>
-                  <Button variant="outline" onClick={() => setConfirmAction('unfinalize')} disabled={actionLoading} className="w-full">
+                  <Button variant="outline" onClick={() => setConfirmAction('reset')} disabled={actionLoading || playoffMatches.some(m => m.home_score != null || m.away_score != null)} className="w-full">
                     {actionLoading && confirmAction === 'unfinalize' ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Undo2 className="h-4 w-4 mr-2" />}
-                    Terug naar Concept
+                    Terug naar open momenten
                   </Button>
                 </>
               )}
