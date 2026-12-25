@@ -1173,6 +1173,27 @@ export const bekerService = {
       next_match_hint?: string;
     },
   >(matches: T[]): T[] {
+    // Kuurne's imported bracket uses KF/HF/FIN; keep its numbered winner slots visible.
+    const kuurneFeeds = new Map<string, { home?: string; away?: string }>();
+    for (const source of matches) {
+      const unique = String(source.unique_number || "");
+      if (!unique.startsWith("KF-") && !unique.startsWith("HF-")) continue;
+      const target = bekerService.getNextMatchUniqueNumber(unique);
+      if (!target) continue;
+      const number = bekerService.extractMatchNumber(unique);
+      const side = bekerService.shouldBeHomeTeam(unique, number, target) ? "home" : "away";
+      const label = `Winnaar ${unique.startsWith("KF-") ? "kwartfinale" : "halve finale"} ${number}`;
+      kuurneFeeds.set(target, { ...kuurneFeeds.get(target), [side]: label });
+    }
+    matches = matches.map((match) => {
+      const feed = kuurneFeeds.get(String(match.unique_number || ""));
+      if (!feed) return match;
+      return {
+        ...match,
+        home_team_name: match.home_team_id != null ? match.home_team_name : feed.home ?? match.home_team_name,
+        away_team_name: match.away_team_id != null ? match.away_team_name : feed.away ?? match.away_team_name,
+      };
+    });
     const vrCount = matches.filter((m) =>
       String(m.unique_number || "").startsWith("VR-"),
     ).length;
@@ -1391,7 +1412,7 @@ export const bekerService = {
   },
 
   // Helper functions for winner advancement
-  getNextMatchUniqueNumber(currentUniqueNumber: string): string | null {
+  getNextMatchUniqueNumber(currentUniqueNumber: string, cupMatches: Array<{ unique_number?: string | null }> = []): string | null {
     const matchNumber = bekerService.extractMatchNumber(currentUniqueNumber);
 
     if (currentUniqueNumber.startsWith("VR-")) {
@@ -1402,7 +1423,14 @@ export const bekerService = {
       return `1/8-${Math.ceil(matchNumber / 2)}`;
     }
     if (currentUniqueNumber.startsWith("1/8-")) {
-      return `QF-${Math.ceil(matchNumber / 2)}`;
+      const prefix = cupMatches.some((m) => String(m.unique_number || "").startsWith("KF-")) ? "KF" : "QF";
+      return `${prefix}-${Math.ceil(matchNumber / 2)}`;
+    }
+    if (currentUniqueNumber.startsWith("KF-")) {
+      return `HF-${Math.ceil(matchNumber / 2)}`;
+    }
+    if (currentUniqueNumber.startsWith("HF-")) {
+      return "FIN";
     }
     if (currentUniqueNumber.startsWith("QF-")) {
       return `SF-${Math.ceil(matchNumber / 2)}`;
@@ -1412,6 +1440,14 @@ export const bekerService = {
     }
 
     return null;
+  },
+
+  async resolveNextMatchUniqueNumber(currentUniqueNumber: string): Promise<string | null> {
+    if (!currentUniqueNumber.startsWith("1/8-")) {
+      return bekerService.getNextMatchUniqueNumber(currentUniqueNumber);
+    }
+    const cupMatches = await fetchMatchesForSession({ is_cup_match: true });
+    return bekerService.getNextMatchUniqueNumber(currentUniqueNumber, cupMatches);
   },
 
   resolveVoorrondeNextFromMatches(
@@ -1440,7 +1476,8 @@ export const bekerService = {
     };
   },
 
-  shouldBeHomeTeam(uniqueNumber: string, matchNumber: number): boolean {
+  shouldBeHomeTeam(uniqueNumber: string, matchNumber: number, nextUniqueNumber?: string | null): boolean {
+    if (nextUniqueNumber?.startsWith("KF-")) return matchNumber % 2 === 1;
     if (uniqueNumber.startsWith("1/8-") || uniqueNumber.startsWith("1/16-")) {
       return matchNumber % 2 === 0;
     }
@@ -1457,10 +1494,10 @@ export const bekerService = {
     if (currentUniqueNumber.startsWith("1/8-")) {
       return "Kwartfinale";
     }
-    if (currentUniqueNumber.startsWith("QF-")) {
+    if (currentUniqueNumber.startsWith("QF-") || currentUniqueNumber.startsWith("KF-")) {
       return "Halve Finale";
     }
-    if (currentUniqueNumber.startsWith("SF-")) {
+    if (currentUniqueNumber.startsWith("SF-") || currentUniqueNumber.startsWith("HF-")) {
       return "Finale";
     }
     return null;
@@ -1492,10 +1529,11 @@ export const bekerService = {
         nextMatchUniqueNumber = resolved.unique;
         shouldBeHome = resolved.isHome;
       } else {
-        nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(unique);
+        nextMatchUniqueNumber = await bekerService.resolveNextMatchUniqueNumber(unique);
         shouldBeHome = bekerService.shouldBeHomeTeam(
           unique,
           bekerService.extractMatchNumber(unique),
+          nextMatchUniqueNumber,
         );
       }
 
@@ -1613,10 +1651,11 @@ export const bekerService = {
         nextMatchUniqueNumber = resolved.unique;
         shouldBeHome = resolved.isHome;
       } else {
-        nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(currentMatchUniqueNumber);
+        nextMatchUniqueNumber = await bekerService.resolveNextMatchUniqueNumber(currentMatchUniqueNumber);
         shouldBeHome = bekerService.shouldBeHomeTeam(
           currentMatchUniqueNumber,
           bekerService.extractMatchNumber(currentMatchUniqueNumber),
+          nextMatchUniqueNumber,
         );
       }
 
@@ -1691,7 +1730,7 @@ export const bekerService = {
       }
 
       // Check if this match affects later rounds
-      const nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(currentMatch.unique_number!);
+      const nextMatchUniqueNumber = await bekerService.resolveNextMatchUniqueNumber(currentMatch.unique_number!);
       if (!nextMatchUniqueNumber) {
         return { success: true, message: "Geen cascade updates nodig." };
       }
@@ -1732,7 +1771,7 @@ export const bekerService = {
     try {
       console.log(`🗑️ Clearing advancement for ${currentMatchUniqueNumber}...`);
       
-      const nextMatchUniqueNumber = bekerService.getNextMatchUniqueNumber(currentMatchUniqueNumber);
+      const nextMatchUniqueNumber = await bekerService.resolveNextMatchUniqueNumber(currentMatchUniqueNumber);
       if (!nextMatchUniqueNumber) {
         return { success: false, message: "Geen volgende wedstrijd gevonden." };
       }
@@ -1769,7 +1808,7 @@ export const bekerService = {
 
   async clearAdvancementCascade(currentMatchUniqueNumber: string): Promise<void> {
     try {
-      let next = bekerService.getNextMatchUniqueNumber(currentMatchUniqueNumber);
+      let next = await bekerService.resolveNextMatchUniqueNumber(currentMatchUniqueNumber);
       while (next) {
         const nextRows = await fetchMatchesForSession({ unique_number: next, is_cup_match: true });
         const nextMatch = nextRows[0];
@@ -1780,7 +1819,7 @@ export const bekerService = {
             p_update_data: { home_team_id: null, away_team_id: null },
           });
         }
-        next = bekerService.getNextMatchUniqueNumber(next);
+        next = await bekerService.resolveNextMatchUniqueNumber(next);
       }
     } catch (_) {
       // best-effort; ignore errors in cascade

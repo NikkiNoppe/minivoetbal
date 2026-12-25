@@ -8,6 +8,6 @@
 - [x] Plannerregels en beheerpagina testen (33 tests; computer/gsm met testantwoorden; echte toegangsweigering gecontroleerd).
 - [ ] Opslaan en terugzetten met een echte beheerderssessie controleren; geen sessie beschikbaar voor deze externe Supabase-verbinding.
 
-- [ ] Kuurnse kwartfinales invullen volgens de uitslagen en het aangeleverde schema.
-- [ ] Kuurnse rondecodes ondersteunen voor automatische doorstroming en winnaarlabels.
-- [ ] Doorstroming testen en de publieke bekerpagina controleren.
+- [x] Kuurnse kwartfinales invullen volgens de uitslagen en het aangeleverde schema.
+- [x] Kuurnse rondecodes ondersteunen voor automatische doorstroming en winnaarlabels.
+- [x] Doorstroming testen en de publieke bekerpagina controleren (26 tests geslaagd).
