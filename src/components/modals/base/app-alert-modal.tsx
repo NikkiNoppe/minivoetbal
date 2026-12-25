@@ -123,9 +123,6 @@ export const AppAlertModal = React.forwardRef<
     },
     ref,
   ) => {
-    const titleId = React.useId()
-    const descriptionId = React.useId()
-
     React.useEffect(() => {
       if (!open) return
 
@@ -151,18 +148,20 @@ export const AppAlertModal = React.forwardRef<
             ref={ref}
             className={cn(className)}
             style={panelStyle(size)}
-            aria-labelledby={ariaLabelledBy || titleId}
-            aria-describedby={ariaDescribedBy || (description ? descriptionId : undefined)}
+            {...(ariaLabelledBy ? { "aria-labelledby": ariaLabelledBy } : {})}
+            {...(ariaDescribedBy
+              ? { "aria-describedby": ariaDescribedBy }
+              : description ? {} : { "aria-describedby": undefined })}
           >
             <AppAlertModalHeader style={headerStyle}>
-              <AppAlertModalTitle id={titleId} style={titleStyle}>
+              <AppAlertModalTitle style={titleStyle}>
                 {title}
               </AppAlertModalTitle>
             </AppAlertModalHeader>
 
             {description && (
               <div style={bodyStyle}>
-                <AppAlertModalDescription id={descriptionId} style={descriptionStyle}>
+                <AppAlertModalDescription style={descriptionStyle}>
                   {description}
                 </AppAlertModalDescription>
               </div>

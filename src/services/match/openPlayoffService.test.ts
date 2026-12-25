@@ -52,3 +52,28 @@ describe('play-offvoorbeeld en bevestiging',()=>{
     const p=await openPlayoffService.previewFillOpenSlots(1); expect(p.warnings[0]).toContain('1 reguliere');
   });
 });
+
+describe('bestaande conceptplay-offs', () => {
+  it('finaliseert positieconcepten in één actie en sluit andere organisaties en archief uit', async () => {
+    const concepts = rows.map((m,i)=>({...m,home_position:i<2?1:3,away_position:i<2?2:4}));
+    mocks.rows.mockResolvedValue([...concepts,{...concepts[0],match_id:100,organization_id:2},{...concepts[0],match_id:101,season_label:'2025-2026'}]);
+    mocks.rpc.mockResolvedValue({data:{success:true,updated:4},error:null});
+    const result=await playoffService.finalizePlayoffs(new Map(ranks.map(t=>[t.position,t.team_id])),1);
+    expect(result.success).toBe(true); expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls[0][1].p_operation).toBe('finalize_playoff_concepts');
+    expect(mocks.rpc.mock.calls[0][1].p_payload.map(m=>m.match_id)).toEqual([1,2,3,4]);
+  });
+  it('weigert ontbrekende positiemapping voordat geschreven wordt', async () => {
+    mocks.rows.mockResolvedValue([{...rows[0],home_position:1,away_position:2}]);
+    const result=await playoffService.finalizePlayoffs(new Map([[1,1]]),1);
+    expect(result.success).toBe(false); expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('geeft geen vals succes bij mislukte finalisatie of terugzetten', async () => {
+    mocks.rows.mockResolvedValue([{...rows[0],home_position:1,away_position:2}]);
+    mocks.rpc.mockResolvedValue({data:{success:false,error:'Niet opgeslagen'},error:null});
+    expect((await playoffService.finalizePlayoffs(new Map([[1,1],[2,2]]),1)).success).toBe(false);
+    mocks.rows.mockResolvedValue([{...rows[0],is_playoff_finalized:true}]);
+    expect((await playoffService.unfinalizePlayoffs(1)).success).toBe(false);
+    expect(mocks.rpc.mock.calls[1][1].p_operation).toBe('unfinalize_playoff_concepts');
+  });
+});

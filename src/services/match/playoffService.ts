@@ -498,53 +498,26 @@ export const playoffService = {
         return { success: false, message: "Geen concept playoff wedstrijden gevonden om te finaliseren." };
       }
 
-      // Update each match with actual team IDs
-      let updatedCount = 0;
-      for (const match of playoffMatches) {
-        const homeTeamId = standingsMap.get(match.home_position as number);
-        const awayTeamId = standingsMap.get(match.away_position as number);
-
-        if (!homeTeamId || !awayTeamId) {
-          const missingPositions: string[] = [];
-          if (!homeTeamId) missingPositions.push(`thuis positie ${match.home_position}`);
-          if (!awayTeamId) missingPositions.push(`uit positie ${match.away_position}`);
-          
-          console.error(`Match ${match.match_id}: Ontbrekende team mapping voor: ${missingPositions.join(', ')}`);
-          console.error('Beschikbare posities in standingsMap:', Array.from(standingsMap.keys()).sort((a, b) => a - b));
-          
-          // Stop finalisatie - dit is een kritieke fout die opgelost moet worden
-          return { 
-            success: false, 
-            message: `Finalisatie mislukt: Kon ${missingPositions.join(' en ')} niet mappen naar teams. Controleer of alle 15 teams in de stand staan.` 
-          };
-        }
-
-        const { data: rpcData, error: updateError } = await supabase.rpc('update_match_for_session', {
-          ...getRpcSessionArgs(),
-          p_match_id: match.match_id as number,
-          p_update_data: {
-            home_team_id: homeTeamId,
-            away_team_id: awayTeamId,
-            is_playoff_finalized: true,
-          },
-        });
-
-        if (updateError) {
-          console.error(`Fout bij updaten match ${match.match_id}:`, updateError);
-          continue;
-        }
-        const rpcResult = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-        if (!rpcResult?.success) {
-          console.error(`Fout bij updaten match ${match.match_id}:`, rpcResult?.message);
-          continue;
-        }
-        updatedCount++;
+      const assignments = playoffMatches.map(match => ({
+        match_id: match.match_id,
+        home_position: match.home_position, away_position: match.away_position,
+        home_team_id: standingsMap.get(match.home_position as number),
+        away_team_id: standingsMap.get(match.away_position as number),
+        match_date: match.match_date, location: match.location,
+        speeldag: match.speeldag, playoff_type: match.playoff_type,
+      }));
+      if (assignments.some(m => !m.home_team_id || !m.away_team_id)) {
+        return { success: false, message: "Niet elke positie kan naar een ploeg worden vertaald. Controleer de volledige competitiestand." };
       }
-
-      return { 
-        success: true, 
-        message: `${updatedCount} playoff wedstrijden succesvol gefinaliseerd met echte teams.` 
-      };
+      const { data, error } = await supabase.rpc('bulk_manage_matches_for_session', {
+        ...getRpcSessionArgs(), p_operation: 'finalize_playoff_concepts', p_payload: assignments as any,
+      });
+      if (error) throw error;
+      const result = data as {success: boolean; updated?: number; error?: string};
+      if (!result.success || result.updated !== assignments.length) {
+        return {success: false, message: result.error || 'Niet alle conceptplay-offs konden worden gefinaliseerd.'};
+      }
+      return { success: true, message: `${result.updated} play-offwedstrijden gefinaliseerd met echte ploegen.` };
     } catch (e) {
       return { success: false, message: e instanceof Error ? e.message : 'Onbekende fout' };
     }
@@ -561,30 +534,14 @@ export const playoffService = {
         return { success: false, message: "Geen gefinaliseerde playoff wedstrijden gevonden." };
       }
 
-      for (const match of playoffMatches) {
-        const { data: rpcData, error: updateError } = await supabase.rpc('update_match_for_session', {
-          ...getRpcSessionArgs(),
-          p_match_id: match.match_id as number,
-          p_update_data: {
-            home_team_id: null,
-            away_team_id: null,
-            is_playoff_finalized: false,
-          },
-        });
-
-        if (updateError) {
-          return { success: false, message: `Fout bij terugzetten: ${updateError.message}` };
-        }
-        const rpcResult = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-        if (!rpcResult?.success) {
-          return { success: false, message: rpcResult?.message || 'Fout bij terugzetten' };
-        }
-      }
-
-      return { 
-        success: true, 
-        message: `${playoffMatches.length} playoff wedstrijden teruggezet naar concept (posities).` 
-      };
+      const { data, error } = await supabase.rpc('bulk_manage_matches_for_session', {
+        ...getRpcSessionArgs(), p_operation: 'unfinalize_playoff_concepts', p_payload: {},
+      });
+      if (error) throw error;
+      const result = data as {success: boolean; updated?: number; error?: string};
+      return {success: result.success, message: result.success
+        ? `${result.updated} play-offwedstrijden teruggezet naar concept (posities).`
+        : result.error || 'Terugzetten naar concept mislukt.'};
     } catch (e) {
       return { success: false, message: e instanceof Error ? e.message : 'Onbekende fout' };
     }

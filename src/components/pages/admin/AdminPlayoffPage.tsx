@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader, SectionCollapsibleCard, SectionIcon } from "@/components/layout";
-import { AppAlertModal, InfoConfirmDescription } from "@/components/modals";
+import { AppAlertModal } from "@/components/modals";
 import { Loader2, Trophy, AlertCircle, Calendar, CheckCircle, Clock, Undo2, ChevronRight, Settings, MapPin, Palmtree, Archive, Target } from "lucide-react";
 import ArchivePlayoffModal from "@/components/modals/admin/ArchivePlayoffModal";
 import { useToast } from "@/hooks/use-toast";
@@ -118,7 +118,7 @@ const WorkflowStepper = ({
     icon: Settings
   }, {
     id: 'concept',
-    label: 'Concept',
+    label: status === 'open' ? 'Open momenten' : 'Concept',
     shortLabel: '2',
     icon: Clock
   }, {
@@ -139,14 +139,14 @@ const WorkflowStepper = ({
       {steps.map((step, i) => {
       const state = getStepState(step.id);
       const Icon = step.icon;
-      return <React.Fragment key={step.id}>
+      return <div className="contents" key={step.id}>
             <div className={cn("flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full text-xs sm:text-sm transition-colors", state === 'current' && "bg-[hsl(var(--color-500))] text-white", state === 'completed' && "bg-[hsl(var(--color-100))] text-[hsl(var(--color-700))]", state === 'pending' && "bg-muted text-muted-foreground")}>
               <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               <span className="hidden sm:inline">{step.label}</span>
               <span className="sm:hidden">{step.shortLabel}</span>
             </div>
             {i < steps.length - 1 && <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4 text-muted-foreground flex-shrink-0" />}
-          </React.Fragment>;
+          </div>;
     })}
     </div>;
 };
@@ -923,6 +923,7 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
               <CardDescription>Bekijk en beheer de huidige playoff planning</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {playoffStatus === 'open' && <p className="text-sm text-muted-foreground">{playoffMatches.length} open momenten gereserveerd. Gebruik het voorbeeld hierboven om de ploegen in te vullen.</p>}
               {playoffStatus === 'concept' && (
                 <>
                   <Alert>
@@ -1023,6 +1024,7 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
 
       {/* Confirmation Dialog */}
       <AppAlertModal
+        className="!bg-background"
         open={confirmAction !== null}
         onOpenChange={open => {
           // Only close if not loading (prevents closing during async action)
@@ -1030,14 +1032,8 @@ const AdminPlayoffPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }
             setConfirmAction(null);
           }
         }}
-        title={confirmAction ? confirmDialogContent[confirmAction].title : ''}
-        description={
-          confirmAction ? (
-            <InfoConfirmDescription
-              message={confirmDialogContent[confirmAction].description}
-            />
-          ) : null
-        }
+        title={confirmAction ? confirmDialogContent[confirmAction].title : 'Play-offs beheren'}
+        description={confirmAction ? confirmDialogContent[confirmAction].description : undefined}
         confirmAction={{
           label: confirmAction ? confirmDialogContent[confirmAction].actionLabel : '',
           onClick: handleConfirmedAction,
