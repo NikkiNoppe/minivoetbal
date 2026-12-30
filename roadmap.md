@@ -11,3 +11,6 @@
 - [x] Kuurnse kwartfinales invullen volgens de uitslagen en het aangeleverde schema.
 - [x] Kuurnse rondecodes ondersteunen voor automatische doorstroming en winnaarlabels.
 - [x] Doorstroming testen en de publieke bekerpagina controleren (26 tests geslaagd).
+
+- [x] Gedeelde laadtimer herstellen bij snel opnieuw laden en oude timers opruimen.
+- [x] Herladen en tabbladwissels controleren voor Harelbeke en Kuurne; vertraagd nieuws herstelt zonder tabbladwissel, profiel gecontroleerd op computer/gsm; 10 tests slagen.

@@ -7,39 +7,29 @@ export function useMinLoadingGate(isWaiting: boolean) {
   const [minReady, setMinReady] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const startRef = useRef<number | undefined>(undefined);
-  const minTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const maxTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     if (isWaiting) {
       if (startRef.current === undefined) {
         startRef.current = Date.now();
-        setMinReady(false);
         setTimedOut(false);
-        if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-        if (maxTimeoutRef.current) clearTimeout(maxTimeoutRef.current);
-        maxTimeoutRef.current = setTimeout(() => {
-          setTimedOut(true);
-          startRef.current = undefined;
-        }, MAX_LOADING_TIME);
       }
-      return;
-    }
-
-    if (startRef.current !== undefined) {
-      const elapsed = Date.now() - startRef.current;
-      const remainingTime = Math.max(0, MIN_LOADING_TIME - elapsed);
-      if (maxTimeoutRef.current) {
-        clearTimeout(maxTimeoutRef.current);
-        maxTimeoutRef.current = undefined;
-      }
-      if (remainingTime > 0) {
-        if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-        minTimeoutRef.current = setTimeout(() => {
+      setMinReady(false);
+      // Every waiting transition owns a timer, including a restart before
+      // the minimum display time and React StrictMode's effect replay.
+      const remaining = Math.max(0, MAX_LOADING_TIME - (Date.now() - startRef.current));
+      timer = setTimeout(() => {
+        setTimedOut(true);
+        startRef.current = undefined;
+      }, remaining);
+    } else if (startRef.current !== undefined) {
+      const remaining = Math.max(0, MIN_LOADING_TIME - (Date.now() - startRef.current));
+      if (remaining > 0) {
+        timer = setTimeout(() => {
           setMinReady(true);
           startRef.current = undefined;
-          minTimeoutRef.current = undefined;
-        }, remainingTime);
+        }, remaining);
       } else {
         setMinReady(true);
         startRef.current = undefined;
@@ -49,8 +39,7 @@ export function useMinLoadingGate(isWaiting: boolean) {
     }
 
     return () => {
-      if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-      if (maxTimeoutRef.current) clearTimeout(maxTimeoutRef.current);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [isWaiting]);
 

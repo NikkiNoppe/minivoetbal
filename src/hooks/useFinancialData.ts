@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchTeamsForSession } from "@/services/core/teamsSessionFetch";
 import { useMatchCostSync } from "@/hooks/useMatchCostSync";
@@ -17,6 +17,8 @@ import {
   teamCostsRevisionFingerprint,
 } from "@/services/financial/financialRevisionFetch";
 import { invalidateFinancialTransactionQueries } from "@/services/financial";
+
+import { useMinLoadingGate } from "@/hooks/useMinLoadingGate";
 
 export const FINANCIAL_REVISION_KEY = "financial-team-costs-revision";
 
@@ -37,63 +39,6 @@ export interface FinancialStatistics {
   negativeTeams: number;
   totalRevenue: number;
   totalExpenses: number;
-}
-
-const MIN_LOADING_TIME = 250;
-const MAX_LOADING_TIME = 5000;
-
-function useMinLoadingGate(isWaiting: boolean) {
-  const [minReady, setMinReady] = useState(false);
-  const [timedOut, setTimedOut] = useState(false);
-  const startRef = useRef<number | undefined>(undefined);
-  const minTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const maxTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => {
-    if (isWaiting) {
-      if (startRef.current === undefined) {
-        startRef.current = Date.now();
-        setMinReady(false);
-        setTimedOut(false);
-        if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-        if (maxTimeoutRef.current) clearTimeout(maxTimeoutRef.current);
-        maxTimeoutRef.current = setTimeout(() => {
-          setTimedOut(true);
-          startRef.current = undefined;
-        }, MAX_LOADING_TIME);
-      }
-      return;
-    }
-
-    if (startRef.current !== undefined) {
-      const elapsed = Date.now() - startRef.current;
-      const remainingTime = Math.max(0, MIN_LOADING_TIME - elapsed);
-      if (maxTimeoutRef.current) {
-        clearTimeout(maxTimeoutRef.current);
-        maxTimeoutRef.current = undefined;
-      }
-      if (remainingTime > 0) {
-        if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-        minTimeoutRef.current = setTimeout(() => {
-          setMinReady(true);
-          startRef.current = undefined;
-          minTimeoutRef.current = undefined;
-        }, remainingTime);
-      } else {
-        setMinReady(true);
-        startRef.current = undefined;
-      }
-    } else {
-      setMinReady(true);
-    }
-
-    return () => {
-      if (minTimeoutRef.current) clearTimeout(minTimeoutRef.current);
-      if (maxTimeoutRef.current) clearTimeout(maxTimeoutRef.current);
-    };
-  }, [isWaiting]);
-
-  return { minReady, timedOut };
 }
 
 export const useFinancialData = (options?: { enableSync?: boolean }) => {
