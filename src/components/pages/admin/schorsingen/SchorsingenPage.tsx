@@ -3,14 +3,13 @@ import { Navigate } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle, Shield, Trophy, Plus, Loader2 } from "lucide-react";
+import { AlertCircle, Shield, Trophy, Plus, Loader2, ChevronDown, Settings2 } from "lucide-react";
 import { useSuspensionsData } from "@/domains/cards-suspensions";
 import { useAuth } from "@/hooks/useAuth";
 import { ADMIN_ROUTES } from "@/config/routes";
 import { PageHeader, PUBLIC_CARD_CLASS, SectionIcon } from "@/components/layout";
 import { SuspensionRulesSettings } from "@/components/pages/admin/settings/components/SuspensionRulesSettings";
 import type { Suspension } from "@/domains/cards-suspensions";
-import { SectionCollapsibleCard } from "@/components/layout";
 import { cn } from "@/lib/utils";
 import { 
   PlayerCardsTable, 
@@ -28,7 +27,6 @@ const AdminView: React.FC = memo(() => {
   const [statusFilter, setStatusFilter] = useState('active');
   const [sourceFilter, setSourceFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showCardsOverview, setShowCardsOverview] = useState(false);
   
   const { 
     suspensions, 
@@ -124,36 +122,30 @@ const AdminView: React.FC = memo(() => {
   return (
     <div className="space-y-4 sm:space-y-6">
       <PageHeader
-        title="Schorsingen Beheer"
+        title="Kaarten & schorsingen"
         icon={Shield}
-        subtitle={`Beheer actieve schorsingen en gebruik kaarten als context (${filteredSuspensions.length} resultaat${filteredSuspensions.length === 1 ? "" : "en"})`}
+        subtitle="Bekijk kaarten, volg schorsingen op en pas ze aan waar nodig."
       />
 
-      <SuspensionRulesSettings />
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className={cn(PUBLIC_CARD_CLASS, "shadow-sm")}>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Actief
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-brand-dark">{activeCount}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Card className="border-border bg-card shadow-sm">
+          <CardContent className="flex items-center gap-3 p-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive"><Shield className="h-5 w-5" aria-hidden /></span>
+            <div>
+              <p className="text-sm font-medium text-foreground">Actieve schorsingen</p>
+              <p className="text-xs text-muted-foreground">{manualCount} handmatig · {automaticCount} automatisch</p>
+            </div>
+            <span className="ml-auto text-2xl font-semibold tabular-nums text-foreground">{activeCount}</span>
           </CardContent>
         </Card>
-        <Card className={cn(PUBLIC_CARD_CLASS, "shadow-sm")}>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Handmatig
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-brand-dark">{manualCount}</p>
-          </CardContent>
-        </Card>
-        <Card className={cn(PUBLIC_CARD_CLASS, "shadow-sm")}>
-          <CardContent className="p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Automatisch
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-brand-dark">{automaticCount}</p>
+        <Card className="border-border bg-card shadow-sm">
+          <CardContent className="flex items-center gap-3 p-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Trophy className="h-5 w-5" aria-hidden /></span>
+            <div>
+              <p className="text-sm font-medium text-foreground">Spelers met kaarten</p>
+              <p className="text-xs text-muted-foreground">Zonder actieve schorsing</p>
+            </div>
+            <span className="ml-auto text-2xl font-semibold tabular-nums text-foreground">{filteredPlayerCards.length}</span>
           </CardContent>
         </Card>
       </div>
@@ -170,6 +162,7 @@ const AdminView: React.FC = memo(() => {
         addButton={addSuspensionButton}
       />
 
+      <div className="grid items-start gap-4 xl:grid-cols-2">
       <section role="region" aria-labelledby="suspensions-heading">
         <Card className={cn(PUBLIC_CARD_CLASS, "shadow-sm")}>
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 p-4 sm:p-5 pb-4">
@@ -179,7 +172,7 @@ const AdminView: React.FC = memo(() => {
                 Actieve schorsingen
               </CardTitle>
               <CardDescription>
-                Eén overzicht van handmatige schorsingen en automatische kaartschorsingen
+                Handmatig en automatisch · bewerk een schorsing via het potlood.
               </CardDescription>
             </div>
             {isRefreshing ? (
@@ -191,11 +184,11 @@ const AdminView: React.FC = memo(() => {
           </CardHeader>
           <CardContent className="space-y-3 bg-transparent px-4 pb-4 pt-0 sm:px-5 sm:pb-5">
             {filteredSuspensions.length === 0 && !suspensionsLoading ? (
-              <div className="px-4 py-10 text-center">
+              <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-8 text-center">
                 <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
                   <Shield className="h-7 w-7 text-primary" aria-hidden />
                 </div>
-                <h3 className="mb-1 text-base font-semibold text-brand-dark">Geen schorsingen</h3>
+                <h3 className="mb-1 text-base font-semibold text-foreground">Geen schorsingen</h3>
                 <p className="text-sm text-muted-foreground">
                   Geen resultaten voor de huidige filters.
                 </p>
@@ -213,32 +206,44 @@ const AdminView: React.FC = memo(() => {
         </Card>
       </section>
 
-      {!playerCardsLoading && filteredPlayerCards.length > 0 ? (
-        <section role="region" aria-labelledby="cards-heading">
-          <SectionCollapsibleCard
-            title="Overige kaarten"
-            icon={Trophy}
-            open={showCardsOverview}
-            onOpenChange={setShowCardsOverview}
-            badge={
-              <span className="text-xs font-normal text-muted-foreground">
-                ({filteredPlayerCards.length})
-              </span>
-            }
-          >
-            <p className="text-sm text-muted-foreground mb-4" id="cards-heading">
-              Kaarten zonder actieve schorsing (drempel nog niet bereikt of al uitgezeten)
-            </p>
-            <PlayerCardsTable
-              playerCards={filteredPlayerCards}
-              suspensions={suspensions || []}
-              showTeam={true}
-              isLoading={playerCardsLoading}
-              compact
-            />
-          </SectionCollapsibleCard>
-        </section>
-      ) : null}
+      <section role="region" aria-labelledby="cards-heading">
+        <Card className={cn(PUBLIC_CARD_CLASS, "shadow-sm")}>
+          <CardHeader className="space-y-1.5 p-4 sm:p-5">
+            <CardTitle className="flex items-center gap-2">
+              <SectionIcon icon={Trophy} className="text-primary" />
+              <span id="cards-heading">Kaarten</span>
+              <span className="ml-auto text-sm font-normal tabular-nums text-muted-foreground">{filteredPlayerCards.length} spelers</span>
+            </CardTitle>
+            <CardDescription>Geen actieve schorsing · klik op een speler voor kaarten en historiek.</CardDescription>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 pt-0 sm:px-5 sm:pb-5">
+            <div className="max-h-[36rem] overflow-y-auto overscroll-contain" tabIndex={0} role="region" aria-label="Spelers met kaarten">
+              <PlayerCardsTable
+                playerCards={filteredPlayerCards}
+                suspensions={suspensions || []}
+                showTeam={true}
+                isLoading={playerCardsLoading}
+                compact
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </section>
+      </div>
+
+      <details className="group rounded-xl border border-border bg-card">
+        <summary className="flex min-h-[64px] cursor-pointer list-none items-center gap-3 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <Settings2 className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-foreground">Schorsingsregels</span>
+            <span className="block text-xs text-muted-foreground">Gele drempels, rechtstreeks rood en seizoensreset. Open om aan te passen.</span>
+          </div>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="border-t border-border p-3 sm:p-4">
+          <SuspensionRulesSettings />
+        </div>
+      </details>
 
       <AddSuspensionModal open={showAddModal} onOpenChange={setShowAddModal} />
       <EditSuspensionModal
@@ -263,7 +268,7 @@ const SchorsingenPage: React.FC = memo(() => {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-slide-up">
+    <div className="space-y-4 sm:space-y-6">
       {isAdmin ? (
         <AdminView />
       ) : (
