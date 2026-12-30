@@ -1728,13 +1728,13 @@ export type Database = {
       }
       manage_team_cost_for_session: {
         Args: {
-          p_amount: number
+          p_amount?: number
           p_cost_id: number
-          p_cost_setting_id: number
+          p_cost_setting_id?: number
           p_operation: string
           p_session_token: string
-          p_team_id: number
-          p_transaction_date: string
+          p_team_id?: number
+          p_transaction_date?: string
         }
         Returns: Json
       }
