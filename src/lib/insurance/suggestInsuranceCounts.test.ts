@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  insuranceBatchDescription,
   insuranceCountFromAmount,
   insuranceTotal,
   isInsuranceCostName,
@@ -190,5 +191,19 @@ describe("sportverzekering voor alle ploegen", () => {
       { team_id: 2, amount: 50, cost_settings: { name: "Sportverzekering" } },
     ];
     expect(bookedInsuranceCount(tx, 1, 10)).toEqual({ count: 17, amount: 170 });
+  });
+});
+
+describe("insuranceBatchDescription", () => {
+  it("gebruikt de omschrijving voor het startseizoen", () => {
+    expect(insuranceBatchDescription("start", 15)).toBe("Verzekering 15 spelers - Start seizoen");
+  });
+
+  it("gebruikt de omschrijving voor het winterseizoen", () => {
+    expect(insuranceBatchDescription("winter", 2)).toBe("Verzekering 2 spelers - Winter seizoen");
+  });
+
+  it("zet één speler in het enkelvoud", () => {
+    expect(insuranceBatchDescription("winter", 1)).toBe("Verzekering 1 speler - Winter seizoen");
   });
 });

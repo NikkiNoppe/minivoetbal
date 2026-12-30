@@ -12,10 +12,12 @@ import { costSettingsService, invalidateFinancialTransactionQueries } from "@/se
 import { computeCurrentBalance, amountToTopUp } from "@/services/financial/teamCostCategories";
 import { getTargetTeamCapital } from "@/config/organizationFinancials";
 import {
+  insuranceBatchDescription,
   insuranceCountFromAmount,
   insuranceTotal,
   isInsuranceCostName,
   suggestInsuranceCounts,
+  type InsuranceBatchMode,
   type InsuranceRosterEvent,
 } from "@/lib/insurance/suggestInsuranceCounts";
 import type { PlayerListLockSettingValue } from "@/lib/playerListLockUtils";
@@ -80,6 +82,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   // Sportverzekering: aantal spelers (voorstel, vrij aanpasbaar)
   const [playerCount, setPlayerCount] = useState('');
   const [playerCountTouched, setPlayerCountTouched] = useState(false);
+  const [insuranceMode, setInsuranceMode] = useState<InsuranceBatchMode | null>(null);
   const [transactionDate, setTransactionDate] = useState<Date>(new Date());
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -155,8 +158,9 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   useEffect(() => {
     if (isInsuranceCost && insuranceSuggestion && !playerCountTouched) {
       setPlayerCount(String(insuranceSuggestion.preselected));
+      setInsuranceMode(hasInsuranceBooking ? "winter" : "start");
     }
-  }, [isInsuranceCost, insuranceSuggestion, playerCountTouched]);
+  }, [isInsuranceCost, insuranceSuggestion, playerCountTouched, hasInsuranceBooking]);
 
   const parsedPlayerCount = /^\d+$/.test(playerCount.trim()) ? parseInt(playerCount.trim(), 10) : 0;
   const insuranceAmount = isInsuranceCost
@@ -171,6 +175,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
       setCustomAmount('');
       setPlayerCount('');
       setPlayerCountTouched(false);
+      setInsuranceMode(null);
       setTransactionDate(new Date());
       setEditModalOpen(false);
       setSelectedTransaction(null);
@@ -185,6 +190,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
     setCustomAmount('');
     setPlayerCount('');
     setPlayerCountTouched(false);
+    setInsuranceMode(null);
     setTransactionDate(new Date());
     setShowAddTransaction(true);
   };
@@ -228,7 +234,10 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
         return;
       }
       amount = insuranceAmount;
-      description = `${selectedCost.name} (${parsedPlayerCount} × ${formatCurrency(Number(selectedCost.amount) || 0)})`;
+      description = insuranceBatchDescription(
+        insuranceMode ?? (hasInsuranceBooking ? "winter" : "start"),
+        parsedPlayerCount,
+      );
     }
 
     setIsSubmitting(true);
@@ -674,8 +683,8 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                           ) : insuranceSuggestion ? (
                             <div className="mt-2 space-y-1">
                               {[
-                                { label: 'Voorstel start seizoen', count: insuranceSuggestion.seasonStart, hint: 'lijst bij de blokkering' },
-                                { label: 'Voorstel nieuw na winterstop', count: insuranceSuggestion.newSinceLock, hint: 'nieuw ingeschreven' },
+                                { label: 'Voorstel start seizoen', count: insuranceSuggestion.seasonStart, hint: 'lijst bij de blokkering', mode: 'start' as InsuranceBatchMode },
+                                { label: 'Voorstel nieuw na winterstop', count: insuranceSuggestion.newSinceLock, hint: 'nieuw ingeschreven', mode: 'winter' as InsuranceBatchMode },
                               ].map((option) => (
                                 <button
                                   key={option.label}
@@ -683,6 +692,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                                   onClick={() => {
                                     setPlayerCountTouched(true);
                                     setPlayerCount(String(option.count));
+                                    setInsuranceMode(option.mode);
                                   }}
                                   className="w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
                                 >

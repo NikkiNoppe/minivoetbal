@@ -18,8 +18,10 @@ import type { FinancialTeamTransaction } from "@/services/financial/financialTra
 import type { PlayerListLockSettingValue } from "@/lib/playerListLockUtils";
 import {
   bookedInsuranceCount,
+  insuranceBatchDescription,
   suggestInsuranceCounts,
   summarizeInsuranceBatch,
+  type InsuranceBatchMode,
   type InsuranceRosterEvent,
   type InsuranceSuggestion,
 } from "@/lib/insurance/suggestInsuranceCounts";
@@ -37,7 +39,7 @@ interface FinancialInsuranceModalProps {
   insuranceCost: CostSetting;
 }
 
-type Mode = "start" | "winter";
+type Mode = InsuranceBatchMode;
 
 interface RosterPayload {
   error?: string;
@@ -181,7 +183,7 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
         team_id: row.teamId,
         transaction_type: insuranceCost.category as "penalty" | "match_cost" | "adjustment",
         amount: row.amount,
-        description: `${insuranceCost.name} (${row.playerCount} × ${euro(price)})`,
+        description: insuranceBatchDescription(mode ?? (anyBooked ? "winter" : "start"), row.playerCount),
         cost_setting_id: insuranceCost.id,
         penalty_type_id: null,
         match_id: null,

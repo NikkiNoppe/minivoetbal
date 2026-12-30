@@ -148,3 +148,12 @@ export function summarizeInsuranceBatch(rows: InsuranceBatchRow[], pricePerPlaye
     total: Math.round(toBook.reduce((s, r) => s + r.amount, 0) * 100) / 100,
   };
 }
+
+/** Welk voorstel gebruikt werd: de lijst bij de start, of de wijzigingen na de winterstop. */
+export type InsuranceBatchMode = "start" | "winter";
+
+/** Omschrijving van een sportverzekeringsboeking, bv. "Verzekering 15 spelers - Start seizoen". */
+export function insuranceBatchDescription(mode: InsuranceBatchMode, playerCount: number): string {
+  const label = mode === "winter" ? "Winter seizoen" : "Start seizoen";
+  return `Verzekering ${playerCount} ${playerCount === 1 ? "speler" : "spelers"} - ${label}`;
+}
