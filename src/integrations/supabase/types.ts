@@ -553,6 +553,7 @@ export type Database = {
         Row: {
           amount: number | null
           cost_setting_id: number | null
+          description: string | null
           id: number
           is_auto_card_penalty: boolean
           match_id: number | null
@@ -565,6 +566,7 @@ export type Database = {
         Insert: {
           amount?: number | null
           cost_setting_id?: number | null
+          description?: string | null
           id?: number
           is_auto_card_penalty?: boolean
           match_id?: number | null
@@ -576,6 +578,7 @@ export type Database = {
         Update: {
           amount?: number | null
           cost_setting_id?: number | null
+          description?: string | null
           id?: number
           is_auto_card_penalty?: boolean
           match_id?: number | null
@@ -938,6 +941,7 @@ export type Database = {
         Args: {
           p_amount: number
           p_cost_setting_id: number
+          p_description?: string
           p_match_id: number
           p_session_token: string
           p_team_id: number
@@ -1539,6 +1543,7 @@ export type Database = {
           cost_default_amount: number
           cost_name: string
           cost_setting_id: number
+          description: string
           home_team_id: number
           home_team_name: string
           id: number

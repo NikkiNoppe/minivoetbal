@@ -254,7 +254,8 @@ export const costSettingsService = {
           p_cost_setting_id: transaction.cost_setting_id,
           p_amount: transaction.amount,
           p_transaction_date: transaction.transaction_date,
-          p_match_id: transaction.match_id || null
+          p_match_id: transaction.match_id || null,
+          p_description: transaction.description ?? null
         });
 
         console.log('🔵 [FINANCIAL-CRUD] ADD transaction response:', { data, error });

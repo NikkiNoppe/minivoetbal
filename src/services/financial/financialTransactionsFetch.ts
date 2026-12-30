@@ -36,6 +36,7 @@ interface TeamCostTransactionRow {
   cost_name: string | null;
   cost_category: string | null;
   cost_default_amount: number | null;
+  description?: string | null;
   match_unique_number?: string | null;
   match_date?: string | null;
   home_team_id?: number | null;
@@ -56,7 +57,7 @@ function mapOverviewRow(row: TeamCostTransactionRow): FinancialTeamTransaction {
         : typeof row.cost_default_amount === "number"
           ? row.cost_default_amount
           : 0,
-    description: row.cost_name || null,
+    description: row.description || row.cost_name || null,
     cost_setting_id: row.cost_setting_id,
     match_id: row.match_id,
     transaction_date: row.transaction_date,
