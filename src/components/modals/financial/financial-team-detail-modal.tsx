@@ -11,6 +11,16 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { costSettingsService, invalidateFinancialTransactionQueries } from "@/services/financial";
 import { computeCurrentBalance, amountToTopUp } from "@/services/financial/teamCostCategories";
 import { getTargetTeamCapital } from "@/config/organizationFinancials";
+import {
+  insuranceCountFromAmount,
+  insuranceTotal,
+  isInsuranceCostName,
+  suggestInsuranceCounts,
+  type InsuranceRosterEvent,
+} from "@/lib/insurance/suggestInsuranceCounts";
+import type { PlayerListLockSettingValue } from "@/lib/playerListLockUtils";
+import { supabase } from "@/integrations/supabase/client";
+import { getRpcSessionArgs } from "@/lib/authSession";
 import { useFinancialData } from "@/hooks/useFinancialData";
 import { useTeamFinancialDetailModal } from "./useTeamFinancialDetailModal";
 import { useToast } from "@/hooks/use-toast";
@@ -67,6 +77,9 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [selectedCost, setSelectedCost] = useState<any>(null);
   const [customAmount, setCustomAmount] = useState('');
+  // Sportverzekering: aantal spelers (voorstel, vrij aanpasbaar)
+  const [playerCount, setPlayerCount] = useState('');
+  const [playerCountTouched, setPlayerCountTouched] = useState(false);
   const [transactionDate, setTransactionDate] = useState<Date>(new Date());
   const [isSubmitting, setIsSubmitting] = useState(false);
   
@@ -100,12 +113,64 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
     enabled: open && orgQueryEnabled,
   });
 
+  const isInsuranceCost = isInsuranceCostName(selectedCost?.name);
+  const hasInsuranceBooking = useMemo(
+    () => teamTransactions.some((t) => isInsuranceCostName(t.cost_settings?.name)),
+    [teamTransactions],
+  );
+
+  const { data: insuranceRoster, isLoading: loadingInsuranceRoster } = useQuery({
+    queryKey: withOrgQueryKey(["team-insurance-roster", team?.team_id], organizationId),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_team_insurance_roster_for_session", {
+        ...getRpcSessionArgs(),
+        p_team_id: team!.team_id,
+      });
+      if (error) throw error;
+      const payload = data as {
+        error?: string;
+        currentPlayerIds?: number[];
+        events?: InsuranceRosterEvent[];
+        lock?: PlayerListLockSettingValue | null;
+      } | null;
+      if (!payload || payload.error) throw new Error(payload?.error || "Spelerslijst niet beschikbaar");
+      return payload;
+    },
+    enabled: open && !!team && isInsuranceCost && orgQueryEnabled,
+    staleTime: 0,
+  });
+
+  const insuranceSuggestion = useMemo(() => {
+    if (!team || !insuranceRoster) return null;
+    return suggestInsuranceCounts({
+      teamId: team.team_id,
+      currentPlayerIds: insuranceRoster.currentPlayerIds ?? [],
+      events: insuranceRoster.events ?? [],
+      lockSetting: insuranceRoster.lock,
+      hasInsuranceBooking,
+    });
+  }, [team, insuranceRoster, hasInsuranceBooking]);
+
+  // Voorstel invullen zolang de beheerder zelf nog niets intikte
+  useEffect(() => {
+    if (isInsuranceCost && insuranceSuggestion && !playerCountTouched) {
+      setPlayerCount(String(insuranceSuggestion.preselected));
+    }
+  }, [isInsuranceCost, insuranceSuggestion, playerCountTouched]);
+
+  const parsedPlayerCount = /^\d+$/.test(playerCount.trim()) ? parseInt(playerCount.trim(), 10) : 0;
+  const insuranceAmount = isInsuranceCost
+    ? insuranceTotal(parsedPlayerCount, Number(selectedCost?.amount) || 0)
+    : 0;
+
   // Reset form when modal closes
   useEffect(() => {
     if (!open) {
       setShowAddTransaction(false);
       setSelectedCost(null);
       setCustomAmount('');
+      setPlayerCount('');
+      setPlayerCountTouched(false);
       setTransactionDate(new Date());
       setEditModalOpen(false);
       setSelectedTransaction(null);
@@ -118,6 +183,8 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   const handleCostSelection = (cost: any) => {
     setSelectedCost(cost);
     setCustomAmount('');
+    setPlayerCount('');
+    setPlayerCountTouched(false);
     setTransactionDate(new Date());
     setShowAddTransaction(true);
   };
@@ -148,6 +215,20 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
       }
       amount = parseFloat(customAmount);
       description = `Storting: €${amount.toFixed(2)}`;
+    }
+
+    // Sportverzekering: aantal spelers x tarief per speler
+    if (isInsuranceCost) {
+      if (parsedPlayerCount <= 0) {
+        toast({
+          title: "Fout",
+          description: "Vul het aantal spelers in",
+          variant: "destructive"
+        });
+        return;
+      }
+      amount = insuranceAmount;
+      description = `${selectedCost.name} (${parsedPlayerCount} × ${formatCurrency(Number(selectedCost.amount) || 0)})`;
     }
 
     setIsSubmitting(true);
@@ -184,6 +265,8 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
         setShowAddTransaction(false);
         setSelectedCost(null);
         setCustomAmount('');
+        setPlayerCount('');
+        setPlayerCountTouched(false);
         setTransactionDate(new Date());
         
         await invalidateFinancialTransactionQueries(queryClient, team.team_id);
@@ -512,6 +595,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                             {selectedCost.category !== 'deposit' && (
                               <span className="text-sm font-semibold text-brand-dark tabular-nums">
                                 {new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR' }).format(selectedCost.amount)}
+                                {isInsuranceCost ? ' per speler' : ''}
                               </span>
                             )}
                           </div>
@@ -565,12 +649,67 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                         </div>
                       )}
 
+                      {/* Sportverzekering: aantal spelers met voorstel */}
+                      {isInsuranceCost && (
+                        <div>
+                          <Label htmlFor="insurance-player-count" className="text-sm font-medium mb-1.5 block">
+                            Aantal spelers
+                          </Label>
+                          <Input
+                            id="insurance-player-count"
+                            type="number"
+                            inputMode="numeric"
+                            step="1"
+                            min="0"
+                            value={playerCount}
+                            onChange={(e) => {
+                              setPlayerCountTouched(true);
+                              setPlayerCount(e.target.value);
+                            }}
+                            placeholder="0"
+                            className="w-full"
+                          />
+                          {loadingInsuranceRoster ? (
+                            <p className="mt-2 text-xs text-muted-foreground">Voorstel berekenen...</p>
+                          ) : insuranceSuggestion ? (
+                            <div className="mt-2 space-y-1">
+                              {[
+                                { label: 'Voorstel start seizoen', count: insuranceSuggestion.seasonStart, hint: 'lijst bij de blokkering' },
+                                { label: 'Voorstel nieuw na winterstop', count: insuranceSuggestion.newSinceLock, hint: 'nieuw ingeschreven' },
+                              ].map((option) => (
+                                <button
+                                  key={option.label}
+                                  type="button"
+                                  onClick={() => {
+                                    setPlayerCountTouched(true);
+                                    setPlayerCount(String(option.count));
+                                  }}
+                                  className="w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs text-muted-foreground hover:bg-muted"
+                                >
+                                  <span>{option.label} <span className="opacity-70">({option.hint})</span></span>
+                                  <span className="font-semibold text-foreground tabular-nums whitespace-nowrap">
+                                    {option.count} {option.count === 1 ? 'speler' : 'spelers'}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              Geen voorstel beschikbaar, vul het aantal zelf in.
+                            </p>
+                          )}
+                          <p className="mt-2 text-sm font-semibold tabular-nums" data-testid="insurance-total">
+                            Totaal: {parsedPlayerCount} × {formatCurrency(Number(selectedCost.amount) || 0)} = {formatCurrency(insuranceAmount)}
+                          </p>
+                        </div>
+                      )}
+
                       {/* Actions */}
                       <div className="flex flex-col gap-2 pt-1">
                         <button
                           onClick={handleAddTransaction}
                           className="btn btn--primary w-full flex items-center justify-center gap-2"
-                          disabled={isSubmitting || (selectedCost.category === 'deposit' && (!customAmount || parseFloat(customAmount) <= 0))}
+                          disabled={isSubmitting || (selectedCost.category === 'deposit' && (!customAmount || parseFloat(customAmount) <= 0)) || (isInsuranceCost && parsedPlayerCount <= 0)}
                         >
                           {isSubmitting ? (
                             <>
@@ -589,6 +728,8 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                             setShowAddTransaction(false);
                             setSelectedCost(null);
                             setCustomAmount('');
+                            setPlayerCount('');
+                            setPlayerCountTouched(false);
                             setTransactionDate(new Date());
                           }}
                           disabled={isSubmitting}
@@ -717,6 +858,12 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                                        transaction.cost_settings?.name || 
                                        transaction.matches?.unique_number || 
                                        '-'}
+                                      {(() => {
+                                        if (!isInsuranceCostName(transaction.cost_settings?.name)) return null;
+                                        const price = Number(transaction.cost_settings?.amount) || 0;
+                                        const count = insuranceCountFromAmount(transaction.amount, price);
+                                        return count && count > 1 ? ` (${count} × ${formatCurrency(price)})` : null;
+                                      })()}
                                     </p>
                                     {transaction.cost_settings?.name === 'Boete te laat ingevuld' && transaction.transaction_date && (() => {
                                       const d = new Date(transaction.transaction_date);

@@ -1550,6 +1550,10 @@ export type Database = {
           transaction_date: string
         }[]
       }
+      get_team_insurance_roster_for_session: {
+        Args: { p_session_token: string; p_team_id: number }
+        Returns: Json
+      }
       get_team_recipients: {
         Args: { p_team_ids: number[] }
         Returns: {
