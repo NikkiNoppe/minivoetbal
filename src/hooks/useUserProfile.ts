@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchUserProfileForSession } from "@/services/core/userProfileSessionFetch";
 import { getSessionToken } from "@/lib/authSession";
+import { useOrgQueryScope } from "@/hooks/useOrganization";
 
 export interface UserProfileData {
   user: {
@@ -25,10 +26,12 @@ export interface UserProfileData {
 }
 
 export const useUserProfile = () => {
-  const { user: authUser } = useAuth();
+  const { user: authUser, authContextReady } = useAuth();
+  const { organizationId, orgQueryEnabled } = useOrgQueryScope();
+  const profileEnabled = authContextReady && orgQueryEnabled && !!authUser?.id && !!getSessionToken();
 
   const query = useQuery({
-    queryKey: ['userProfile', authUser?.id],
+    queryKey: ['userProfile', authUser?.id, organizationId],
     queryFn: async (): Promise<UserProfileData> => {
       if (!authUser?.id) {
         return {
@@ -80,7 +83,7 @@ export const useUserProfile = () => {
         };
       }
     },
-    enabled: !!authUser?.id && !!getSessionToken(),
+    enabled: profileEnabled,
     staleTime: 0,
     refetchOnMount: 'always',
     retry: 1,
@@ -88,6 +91,9 @@ export const useUserProfile = () => {
 
   return {
     ...query,
+    // A disabled query is not "loading" in Query v5: keep the initial
+    // loader until session + organization are ready, never on a cached refetch.
+    isLoading: !profileEnabled || query.isLoading,
     profileData: query.data || {
       user: {
         user_id: authUser?.id || 0,

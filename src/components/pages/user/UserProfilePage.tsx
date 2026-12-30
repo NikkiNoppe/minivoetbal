@@ -56,48 +56,15 @@ import { ProfileRefereePlanningCard } from "./ProfileRefereePlanningCard";
 
 const ICON_BUTTON_CLASS = "btn btn--icon btn--outline shrink-0";
 
-// Loading skeleton
-const ProfileSkeleton = memo(() => (
-  <PublicPage>
+// One quiet initial loading state, instead of several pulsing placeholder cards.
+const ProfileLoading = memo(() => (
+  <PublicPage className="!animate-none">
     <PageHeader title="Mijn Profiel"
         icon={User} />
     
-    <div className="space-y-4 sm:space-y-6">
-      <Card className={cn(PUBLIC_CARD_CLASS, "bg-gradient-to-br from-primary/5 to-primary/10")}>
-        <CardHeader className="pb-3">
-          <div className="flex items-center gap-3 sm:gap-4">
-            <Skeleton className="h-12 w-12 sm:h-14 sm:w-14 rounded-full" />
-            <div className="space-y-2 flex-1">
-              <Skeleton className="h-6 sm:h-7 w-32 sm:w-48" />
-              <Skeleton className="h-4 w-24 sm:w-32" />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3 pt-0">
-          <Skeleton className="h-4 w-full" />
-        </CardContent>
-      </Card>
-
-      <Card className={PUBLIC_CARD_CLASS}>
-        <CardHeader className="pb-3">
-          <Skeleton className="h-5 w-40" />
-        </CardHeader>
-        <CardContent className="pt-0">
-          <Skeleton className="h-32 w-full" />
-        </CardContent>
-      </Card>
-
-      <Card className={PUBLIC_CARD_CLASS}>
-        <CardHeader className="pb-3">
-          <Skeleton className="h-5 w-32" />
-        </CardHeader>
-        <CardContent className="pt-0">
-          <div className="space-y-3">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
-          </div>
-        </CardContent>
-      </Card>
+    <div role="status" aria-label="Profiel laden" className="flex min-h-[280px] items-center justify-center gap-3 text-sm text-muted-foreground">
+      <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none text-primary" aria-hidden="true" />
+      <span>Profiel laden…</span>
     </div>
   </PublicPage>
 ));
@@ -925,6 +892,7 @@ const FinancialOverviewCard: React.FC<{ teamId: number; teamName?: string }> = m
   const loadingGate = useMinLoadingGate(waitingForInitialLoad);
   const isError = balanceError || breakdownError;
   const showSkeleton =
+    !hasData &&
     !loadingGate.timedOut &&
     !isError &&
     (waitingForInitialLoad || !loadingGate.minReady);
@@ -1594,7 +1562,7 @@ const UserProfilePage: React.FC = () => {
   const effectiveTeamId = firstTeam?.team_id || authUser?.teamId || 0;
 
   if (isLoading) {
-    return <ProfileSkeleton />;
+    return <ProfileLoading />;
   }
 
   // Only show error for real errors, not missing data
@@ -1606,13 +1574,13 @@ const UserProfilePage: React.FC = () => {
   // profileData should always be available now (has fallback)
   if (!profileData) {
     // This should not happen, but just in case
-    return <ProfileSkeleton />;
+    return <ProfileLoading />;
   }
 
   const { user } = profileData;
 
   return (
-    <PublicPage>
+    <PublicPage className="!animate-none">
       <PageHeader title="Mijn Profiel"
         icon={User} />
 
