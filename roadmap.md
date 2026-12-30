@@ -14,3 +14,4 @@
 
 - [x] Gedeelde laadtimer herstellen bij snel opnieuw laden en oude timers opruimen.
 - [x] Herladen en tabbladwissels controleren voor Harelbeke en Kuurne; vertraagd nieuws herstelt zonder tabbladwissel, profiel gecontroleerd op computer/gsm; 10 tests slagen.
+- [x] Financieel detail gebruikt dezelfde herstelde laadtimer; overige gedeelde gebruikers en afzonderlijke minimumtimers gelezen.
