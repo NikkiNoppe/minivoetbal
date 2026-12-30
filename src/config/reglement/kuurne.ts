@@ -708,7 +708,7 @@ export const KUURNE_REGLEMENT: ReglementCopy = {
 
     section("boetenlijst", "Boetenlijst", [
       para(
-        "Niet verwittigd forfait: € 25,00\nVerwittigd forfait: € 20,00\nRode kaart: € 7,50\nGele kaart: € 2,50\nTe laat bevestigd wedstrijdblad of manueel blad (deadline 5 min voor de match): € 5,00\nGeen kapiteinsband: € 1,00\nGebruik hesjes: € 2,50",
+        "Forfait: € 25,00\nGebruik hesjes: € 2,50\nGebruik reserve wedstrijdblad: € 5,00\nGeen kapiteinsband: € 1,00\nGele kaart: € 2,50\nRode kaart: € 7,50\nWedstrijdformulier te laat ingevuld: € 5,00",
       ),
     ]),
 
