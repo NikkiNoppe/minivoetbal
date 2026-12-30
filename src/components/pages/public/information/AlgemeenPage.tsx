@@ -1,7 +1,6 @@
 import React, { memo, useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { AlertCircle, ChevronDown, ChevronUp, Loader2, Home} from "lucide-react";
 import type { BlogPost } from "@/services/blogService";
 import { formatDateShort } from "@/lib/dateUtils";
@@ -26,17 +25,15 @@ const CompetitionInfo = memo(({ aboutParagraph }: { aboutParagraph: string }) =>
   );
 });
 
-const NewsItemSkeleton = memo(() => (
-  <Card className={cn("w-full", PUBLIC_CARD_CLASS)}>
-    <CardHeader className="pb-3">
-      <Skeleton className="h-4 w-20 mb-2" />
-      <Skeleton className="h-6 w-3/4" />
-    </CardHeader>
-    <CardContent>
-      <Skeleton className="h-4 w-full mb-2" />
-      <Skeleton className="h-4 w-2/3" />
-    </CardContent>
-  </Card>
+const NewsLoading = memo(() => (
+  <div
+    role="status"
+    aria-label="Nieuws laden"
+    className="flex min-h-[160px] w-full items-center justify-center gap-3 text-sm text-muted-foreground"
+  >
+    <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none text-primary" aria-hidden="true" />
+    <span>Nieuws laden…</span>
+  </div>
 ));
 
 const BlogPostItem = memo(({ post }: { post: BlogPost }) => {
@@ -144,13 +141,7 @@ const NewsSection = memo(() => {
 
   const renderContent = () => {
     if (isListLoading) {
-      return (
-        <div className="space-y-3 w-full">
-          {[...Array(3)].map((_, index) => (
-            <NewsItemSkeleton key={index} />
-          ))}
-        </div>
-      );
+      return <NewsLoading />;
     }
 
     if (showError) {
@@ -230,7 +221,7 @@ const AlgemeenPage: React.FC = () => {
 };
 
 CompetitionInfo.displayName = "CompetitionInfo";
-NewsItemSkeleton.displayName = "NewsItemSkeleton";
+NewsLoading.displayName = "NewsLoading";
 BlogPostItem.displayName = "BlogPostItem";
 NewsSection.displayName = "NewsSection";
 

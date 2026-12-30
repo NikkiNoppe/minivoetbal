@@ -22,7 +22,9 @@ export const useBlogPosts = () => {
   });
 
   const hasData = query.data !== undefined;
-  const waitingForData = !hasData && query.isFetching;
+  // Ook wachten zolang de website (organisatie) nog niet bekend is: anders
+  // verschijnt eerst een leeg vak, dan de lader, dan het nieuws (knipperen).
+  const waitingForData = !hasData && (query.isFetching || !orgQueryEnabled);
   const loadingGate = useMinLoadingGate(waitingForData);
 
   const isListLoading =
