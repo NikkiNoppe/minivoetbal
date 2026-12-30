@@ -17,6 +17,8 @@ import {
   insuranceTotal,
   isInsuranceCostName,
   suggestInsuranceCounts,
+  winterInsuranceBookingStatus,
+  winterInsuranceBookingMessage,
   type InsuranceBatchMode,
   type InsuranceRosterEvent,
 } from "@/lib/insurance/suggestInsuranceCounts";
@@ -163,6 +165,9 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   }, [isInsuranceCost, insuranceSuggestion, playerCountTouched, hasInsuranceBooking]);
 
   const parsedPlayerCount = /^\d+$/.test(playerCount.trim()) ? parseInt(playerCount.trim(), 10) : 0;
+  const winterStatus = winterInsuranceBookingStatus(insuranceRoster?.lock);
+  const winterBlocked = isInsuranceCost &&
+    (insuranceMode ?? (hasInsuranceBooking ? "winter" : "start")) === "winter" && !winterStatus.canBook;
   const insuranceAmount = isInsuranceCost
     ? insuranceTotal(parsedPlayerCount, Number(selectedCost?.amount) || 0)
     : 0;
@@ -197,6 +202,10 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
 
   // Handle transaction submission
   const handleAddTransaction = async () => {
+    if (isInsuranceCost && (loadingInsuranceRoster || (
+      (insuranceMode ?? (hasInsuranceBooking ? "winter" : "start")) === "winter" &&
+      !winterInsuranceBookingStatus(insuranceRoster?.lock).canBook
+    ))) return;
     if (!team || !selectedCost) {
       toast({
         title: "Fout",
@@ -684,7 +693,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                             <div className="mt-2 space-y-1">
                               {[
                                 { label: 'Voorstel start seizoen', count: insuranceSuggestion.seasonStart, hint: 'lijst bij de blokkering', mode: 'start' as InsuranceBatchMode },
-                                { label: 'Voorstel nieuw na winterstop', count: insuranceSuggestion.newSinceLock, hint: 'nieuw ingeschreven', mode: 'winter' as InsuranceBatchMode },
+                                { label: 'Voorstel nieuw na winterstop', count: insuranceSuggestion.newSinceLock, hint: winterStatus.canBook ? 'lijst gesloten' : 'nog niet boekbaar', mode: 'winter' as InsuranceBatchMode },
                               ].map((option) => (
                                 <button
                                   key={option.label}
@@ -708,6 +717,9 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                               Geen voorstel beschikbaar, vul het aantal zelf in.
                             </p>
                           )}
+                          {(insuranceMode ?? (hasInsuranceBooking ? 'winter' : 'start')) === 'winter' && !loadingInsuranceRoster && (
+                            <p role="status" className="mt-2 text-xs text-muted-foreground">{winterInsuranceBookingMessage(winterStatus)}</p>
+                          )}
                           <p className="mt-2 text-sm font-semibold tabular-nums" data-testid="insurance-total">
                             Totaal: {parsedPlayerCount} × {formatCurrency(Number(selectedCost.amount) || 0)} = {formatCurrency(insuranceAmount)}
                           </p>
@@ -719,7 +731,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                         <button
                           onClick={handleAddTransaction}
                           className="btn btn--primary w-full flex items-center justify-center gap-2"
-                          disabled={isSubmitting || (selectedCost.category === 'deposit' && (!customAmount || parseFloat(customAmount) <= 0)) || (isInsuranceCost && parsedPlayerCount <= 0)}
+                          disabled={isSubmitting || winterBlocked || (isInsuranceCost && loadingInsuranceRoster) || (selectedCost.category === 'deposit' && (!customAmount || parseFloat(customAmount) <= 0)) || (isInsuranceCost && parsedPlayerCount <= 0)}
                         >
                           {isSubmitting ? (
                             <>

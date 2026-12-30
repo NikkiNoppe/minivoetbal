@@ -152,6 +152,30 @@ export function summarizeInsuranceBatch(rows: InsuranceBatchRow[], pricePerPlaye
 /** Welk voorstel gebruikt werd: de lijst bij de start, of de wijzigingen na de winterstop. */
 export type InsuranceBatchMode = "start" | "winter";
 
+/** Winterverzekering pas boeken wanneer de lijst na de eerste periode opnieuw gesloten is. */
+export function winterInsuranceBookingStatus(
+  lockSetting: PlayerListLockSettingValue | null | undefined,
+  referenceDate: Date = new Date(),
+): { canBook: boolean; closesOn: string | null } {
+  const periods = normalizePlayerListLockPeriods(lockSetting);
+  const firstUntil = periods[0]?.until;
+  if (!lockSetting || lockSetting.lock_enabled === false || !firstUntil) {
+    return { canBook: false, closesOn: null };
+  }
+  const today = referenceDate.toISOString().slice(0, 10);
+  const winterPeriods = periods.filter((p) => p.from > firstUntil);
+  const active = winterPeriods.some((p) => p.from <= today && (!p.until || today <= p.until));
+  const next = winterPeriods.find((p) => p.from > today);
+  return { canBook: active, closesOn: active ? null : next?.from ?? null };
+}
+
+export function winterInsuranceBookingMessage(status: { canBook: boolean; closesOn: string | null }): string {
+  if (status.canBook) return "Spelerslijst gesloten · klaar om te boeken.";
+  return status.closesOn
+    ? `Winterlijst nog open · boeken vanaf ${status.closesOn.split("-").reverse().join("/")}, zodra de lijst gesloten is.`
+    : "Winterverzekering nog niet boekbaar · wacht tot de spelerslijst na de winterstop gesloten is.";
+}
+
 /** Omschrijving van een sportverzekeringsboeking, bv. "Verzekering 15 spelers - Start seizoen". */
 export function insuranceBatchDescription(mode: InsuranceBatchMode, playerCount: number): string {
   const label = mode === "winter" ? "Winter seizoen" : "Start seizoen";

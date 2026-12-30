@@ -5,6 +5,7 @@ import {
   insuranceTotal,
   isInsuranceCostName,
   suggestInsuranceCounts,
+  winterInsuranceBookingStatus,
   type InsuranceRosterEvent,
 } from "./suggestInsuranceCounts";
 
@@ -205,5 +206,30 @@ describe("insuranceBatchDescription", () => {
 
   it("zet één speler in het enkelvoud", () => {
     expect(insuranceBatchDescription("winter", 1)).toBe("Verzekering 1 speler - Winter seizoen");
+  });
+});
+
+describe("winterverzekering pas na sluiten spelerslijst", () => {
+  it("blokkeert boeken zolang teams nog wijzigingen kunnen doen", () => {
+    expect(winterInsuranceBookingStatus(lockSetting, new Date("2026-12-30T12:17:00Z")))
+      .toEqual({ canBook: false, closesOn: "2027-01-03" });
+  });
+
+  it("staat boeken toe vanaf de eerste gesloten winterdag, in UTC", () => {
+    expect(winterInsuranceBookingStatus(lockSetting, new Date("2027-01-03T00:00:00Z")).canBook).toBe(true);
+    expect(winterInsuranceBookingStatus(lockSetting, new Date("2027-01-02T23:59:59Z")).canBook).toBe(false);
+  });
+
+  it("blokkeert opnieuw zodra teams de lijst weer kunnen wijzigen", () => {
+    expect(winterInsuranceBookingStatus(lockSetting, new Date("2027-08-01T00:00:00Z")).canBook).toBe(false);
+  });
+
+  it("blokkeert bij ontbrekende of uitgeschakelde sluiting", () => {
+    expect(winterInsuranceBookingStatus(null).canBook).toBe(false);
+    expect(winterInsuranceBookingStatus({ ...lockSetting, lock_enabled: false }, new Date("2027-01-03T00:00:00Z")).canBook).toBe(false);
+  });
+
+  it("laat de eerste gesloten periode niet als winterperiode tellen", () => {
+    expect(winterInsuranceBookingStatus(lockSetting, new Date("2026-12-18T00:00:00Z")).canBook).toBe(false);
   });
 });

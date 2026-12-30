@@ -21,6 +21,8 @@ import {
   insuranceBatchDescription,
   suggestInsuranceCounts,
   summarizeInsuranceBatch,
+  winterInsuranceBookingStatus,
+  winterInsuranceBookingMessage,
   type InsuranceBatchMode,
   type InsuranceRosterEvent,
   type InsuranceSuggestion,
@@ -135,6 +137,16 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
     [suggestions],
   );
 
+  const getWinterStatus = () => {
+    const statuses = teamIds.map((id) => winterInsuranceBookingStatus(rostersQuery.data?.[id]?.lock));
+    return {
+      canBook: statuses.length > 0 && statuses.every((s) => s.canBook),
+      closesOn: statuses.map((s) => s.closesOn).filter(Boolean).sort().at(-1) ?? null,
+    };
+  };
+  const winterStatus = getWinterStatus();
+  const winterBlocked = mode === "winter" && !winterStatus.canBook;
+
   const fillFromMode = (next: Mode) => {
     const filled: Record<number, string> = {};
     for (const id of teamIds) {
@@ -170,6 +182,7 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
   );
 
   const handleBook = async () => {
+    if (loading || summary.teamCount === 0 || (mode === "winter" && !getWinterStatus().canBook)) return;
     if (!confirming) {
       setConfirming(true);
       return;
@@ -232,7 +245,7 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
           ? `Bevestig: ${summary.teamCount} ploegen · ${euro(summary.total)}`
           : `Boeken (${summary.teamCount} ploegen)`,
         onClick: handleBook,
-        disabled: submitting || loading || summary.teamCount === 0,
+        disabled: submitting || loading || summary.teamCount === 0 || winterBlocked,
         loading: submitting,
       }}
       secondaryAction={{
@@ -247,7 +260,7 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
           {(
             [
               { key: "start", label: "Start seizoen", hint: firstLockUntil ? `lijst tot ${firstLockUntil.split("-").reverse().join("/")}` : "huidige lijst" },
-              { key: "winter", label: "Nieuw na winterstop", hint: "nieuw ingeschreven" },
+              { key: "winter", label: "Nieuw na winterstop", hint: winterStatus.canBook ? "lijst gesloten" : "nog niet boekbaar" },
             ] as const
           ).map((option) => (
             <button
@@ -268,6 +281,12 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
             </button>
           ))}
         </div>
+
+        {mode === "winter" && !loading && (
+          <p role="status" className="rounded-md bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+            {winterInsuranceBookingMessage(winterStatus)}
+          </p>
+        )}
 
         <div className="flex flex-wrap items-end gap-3">
           <div>
@@ -298,7 +317,7 @@ export const FinancialInsuranceModal: React.FC<FinancialInsuranceModalProps> = (
         {rostersQuery.isError && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
-            <AlertDescription>Spelerslijsten konden niet geladen worden. Vul de aantallen zelf in.</AlertDescription>
+            <AlertDescription>Spelerslijsten konden niet geladen worden. Winterboekingen blijven geblokkeerd tot de sluiting gecontroleerd is.</AlertDescription>
           </Alert>
         )}
         {failedTeams.length > 0 && (
