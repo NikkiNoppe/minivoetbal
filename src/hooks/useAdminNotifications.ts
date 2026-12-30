@@ -40,7 +40,8 @@ export const useAdminNotifications = () => {
 
   const hasNotifications = notificationsQuery.data !== undefined;
   const hasUsers = usersQuery.data !== undefined;
-  const waitingForNotifications = !hasNotifications && notificationsQuery.isFetching;
+  const waitingForNotifications =
+    !hasNotifications && (notificationsQuery.isFetching || !orgQueryEnabled);
   const waitingForUsers = hasNotifications && !hasUsers && usersQuery.isFetching;
 
   const notificationsGate = useMinLoadingGate(waitingForNotifications);

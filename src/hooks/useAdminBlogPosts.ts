@@ -24,7 +24,7 @@ export const useAdminBlogPosts = () => {
   });
 
   const hasData = query.data !== undefined;
-  const waitingForData = !hasData && query.isFetching;
+  const waitingForData = !hasData && (query.isFetching || !orgQueryEnabled);
   const loadingGate = useMinLoadingGate(waitingForData);
 
   const isListLoading =

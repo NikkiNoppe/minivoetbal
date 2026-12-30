@@ -52,7 +52,7 @@ export const useSuspensionsData = () => {
 
   const hasCards = playerCardsQuery.data !== undefined;
   const hasSuspensions = suspensionsQuery.data !== undefined;
-  const waitingForCards = !hasCards && playerCardsQuery.isFetching;
+  const waitingForCards = !hasCards && (playerCardsQuery.isFetching || !orgQueryEnabled);
   const waitingForSuspensions = !hasSuspensions && suspensionsQuery.isFetching;
 
   const cardsGate = useMinLoadingGate(waitingForCards);

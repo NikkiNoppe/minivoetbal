@@ -321,10 +321,12 @@ const CompetitiePage: React.FC = () => {
     isRefreshing,
   } = useCompetitionData();
 
+  const { organizationId, orgQueryEnabled } = useOrgQueryScope();
+
   const waitingForStandings =
-    !hasStandingsData && standingsFetching && !standingsError;
+    !hasStandingsData && (standingsFetching || !orgQueryEnabled) && !standingsError;
   const waitingForMatches =
-    !hasMatchesData && matchesFetching && !matchesError;
+    !hasMatchesData && (matchesFetching || !orgQueryEnabled) && !matchesError;
 
   const standingsGate = useMinLoadingGate(waitingForStandings);
   const matchesGate = useMinLoadingGate(waitingForMatches);
@@ -342,7 +344,6 @@ const CompetitiePage: React.FC = () => {
   const showMatchesTimeout = matchesGate.timedOut && !hasMatchesData;
 
   const { isTabVisible } = useTabVisibility();
-  const { organizationId, orgQueryEnabled } = useOrgQueryScope();
 
   const { data: seasonData } = useQuery({
     queryKey: withOrgQueryKey(["seasonData"], organizationId),

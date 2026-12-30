@@ -47,7 +47,7 @@ const KaartenPage: React.FC = () => {
   });
 
   const hasData = allCards !== undefined;
-  const waitingForData = !hasData && isFetching;
+  const waitingForData = !hasData && (isFetching || !orgQueryEnabled);
   const loadingGate = useMinLoadingGate(waitingForData);
   const isListLoading =
     !loadingGate.timedOut && !hasData && (waitingForData || !loadingGate.minReady);
