@@ -4,17 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   AlertCircle,
   AlertTriangle,
@@ -68,15 +59,7 @@ function validateSuspensionRules(rules: SuspensionRules): string | null {
   return null;
 }
 
-function formatYellowSummary(rules: YellowCardRule[]): string {
-  if (rules.length === 0) return "Geen drempels";
-  return [...rules]
-    .sort((a, b) => a.card_count - b.card_count)
-    .map((r) => `${r.card_count}→${r.suspension_matches}`)
-    .join(" · ");
-}
-
-export const SuspensionRulesSettings: React.FC = () => {
+export const SuspensionRulesSettings: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { orgQueryEnabled } = useOrgQueryScope();
@@ -224,31 +207,15 @@ export const SuspensionRulesSettings: React.FC = () => {
     return () => window.clearTimeout(timeoutId);
   }, [saveState]);
 
-  const saveStatusBadge =
-    saveState === "saving" ? (
-      <Badge variant="secondary" className="gap-1 rounded-full">
-        <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-        Opslaan…
-      </Badge>
-    ) : saveState === "saved" ? (
-      <Badge variant="secondary" className="gap-1 rounded-full text-green-700">
-        <CheckCircle2 className="h-3 w-3" aria-hidden />
-        Opgeslagen
-      </Badge>
-    ) : saveState === "error" ? (
-      <Badge variant="secondary" className="gap-1 rounded-full text-destructive">
-        <AlertCircle className="h-3 w-3" aria-hidden />
-        Opslaan mislukt
-      </Badge>
-    ) : hasChanges && isValid ? (
-      <Badge variant="secondary" className="rounded-full">
-        Wordt bewaard…
-      </Badge>
-    ) : (
-      <Badge variant="secondary" className="rounded-full">
-        Automatisch bewaren
-      </Badge>
-    );
+  const saveStatus = (
+    <span role="status" className={cn("inline-flex min-h-5 items-center gap-1.5 text-xs", saveState === "error" ? "text-destructive" : "text-muted-foreground")}>
+      {saveState === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> :
+       saveState === "error" ? <AlertCircle className="h-3.5 w-3.5" aria-hidden /> :
+       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />}
+      {saveState === "saving" ? "Opslaan…" : saveState === "saved" ? "Opgeslagen" :
+       saveState === "error" ? "Opslaan mislukt" : hasChanges && isValid ? "Wordt bewaard…" : "Automatisch bewaren"}
+    </span>
+  );
 
   if (isLoading) {
     return (
@@ -288,282 +255,140 @@ export const SuspensionRulesSettings: React.FC = () => {
     );
   }
 
-  const yellowSummary = formatYellowSummary(rules.yellow_card_rules);
+  const content = (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Wijzig een aantal; wijzigingen worden automatisch bewaard.</p>
+        {saveStatus}
+      </div>
 
-  return (
-    <Card className={cn(PUBLIC_CARD_CLASS, "shadow-md")}>
-      <CardHeader className="space-y-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1 min-w-0">
-            <CardTitle className="flex items-center gap-2 text-brand-dark">
-              <SectionIcon icon={ShieldAlert} />
-              Schorsingsregels
-            </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              Drempels voor gele kaarten, standaard rood-schorsing en seizoensreset.
-              Wijzigingen worden automatisch bewaard.
-            </p>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <section aria-label="Regels voor gele kaarten" className="min-w-0 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-foreground">
+              <AlertTriangle className="h-4 w-4 text-muted-foreground" aria-hidden />
+              Gele kaarten
+            </h3>
+            <Button type="button" variant="outline" size="sm" onClick={addYellowCardRule} className="min-h-[44px] gap-1.5">
+              <Plus className="h-4 w-4" aria-hidden />
+              <span className="sr-only sm:not-sr-only">Drempel toevoegen</span>
+            </Button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">{saveStatusBadge}</div>
-        </div>
-      </CardHeader>
-
-      <CardContent className="space-y-4 pt-0">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)]">
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
-              <div className="rounded-xl border border-primary/15 bg-brand-50/30 p-4">
-                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  Gele drempels
-                </p>
-                <p className="mt-2 text-sm font-semibold leading-snug text-brand-dark">
-                  {yellowSummary}
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Format: kaarten → wedstrijden schorsing
-                </p>
+          <p className="text-xs text-muted-foreground">Bij dit aantal gele kaarten volgt deze schorsing.</p>
+          {rules.yellow_card_rules.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">Nog geen drempels. Voeg een regel toe.</p>
+          ) : (
+            <div className="rounded-lg border border-border">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 rounded-t-lg bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">
+                <span>Gele kaarten</span>
+                <span>Wedstrijden schorsing</span>
+                <span className="sr-only">Verwijderen</span>
               </div>
-
-              <div className="rounded-xl border border-primary/15 bg-brand-50/30 p-4 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-semibold text-brand-dark">
-                  <Ban className="h-4 w-4 text-destructive" aria-hidden />
-                  Rechtstreeks rood
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="red-default" className="text-xs text-muted-foreground">
-                    Wedstrijden
-                  </Label>
+              {rules.yellow_card_rules.map((rule, index) => (
+                <div key={`yellow-rule-${index}`} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-center gap-2 border-t border-border px-3 py-2">
                   <Input
-                    id="red-default"
+                    id={`yellow-count-${index}`}
                     type="number"
                     inputMode="numeric"
-                    value={rules.red_card_rules.default_suspension_matches}
-                    onChange={(e) =>
-                      updateRules((current) => ({
-                        ...current,
-                        red_card_rules: {
-                          ...current.red_card_rules,
-                          default_suspension_matches: parseInt(e.target.value, 10) || 1,
-                        },
-                      }))
-                    }
-                    className="min-h-[44px] max-w-[8rem]"
+                    aria-label={`Gele kaarten voor drempel ${index + 1}`}
+                    value={rule.card_count}
+                    onChange={(e) => updateYellowCardRule(index, "card_count", parseInt(e.target.value, 10) || 1)}
+                    className="min-h-[44px] w-full min-w-0"
                     min={1}
                   />
+                  <Input
+                    id={`yellow-suspension-${index}`}
+                    type="number"
+                    inputMode="numeric"
+                    aria-label={`Wedstrijden schorsing voor drempel ${index + 1}`}
+                    value={rule.suspension_matches}
+                    onChange={(e) => updateYellowCardRule(index, "suspension_matches", parseInt(e.target.value, 10) || 0)}
+                    className="min-h-[44px] w-full min-w-0"
+                    min={0}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="!h-11 !w-11 !min-w-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => removeYellowCardRule(index)}
+                    aria-label={`Drempel bij ${rule.card_count} gele kaarten verwijderen`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Afwijkingen via handmatige schorsing.
-                </p>
-              </div>
+              ))}
             </div>
+          )}
+        </section>
 
-            <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/10 bg-card px-4 py-3 min-h-[44px]">
-              <div className="space-y-0.5 min-w-0">
-                <Label htmlFor="season-reset" className="text-sm font-medium text-brand-dark">
-                  Reset aan einde seizoen
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  Gele en rode tellers wissen bij seizoenseinde.
-                </p>
-              </div>
-              <Switch
-                id="season-reset"
-                checked={rules.reset_rules.reset_at_season_end}
-                onCheckedChange={(checked) =>
-                  updateRules((current) => ({
-                    ...current,
-                    reset_rules: {
-                      ...current.reset_rules,
-                      reset_at_season_end: checked,
-                    },
-                  }))
-                }
-                className="shrink-0"
+        <div className="space-y-4 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          <section aria-label="Regels voor rode kaarten" className="space-y-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Ban className="h-4 w-4 text-destructive" aria-hidden />
+              Rechtstreeks rood
+            </h3>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="red-default" className="text-sm">Wedstrijden schorsing</Label>
+              <Input
+                id="red-default"
+                type="number"
+                inputMode="numeric"
+                value={rules.red_card_rules.default_suspension_matches}
+                onChange={(e) => updateRules((current) => ({
+                  ...current,
+                  red_card_rules: {
+                    ...current.red_card_rules,
+                    default_suspension_matches: parseInt(e.target.value, 10) || 1,
+                  },
+                }))}
+                className="min-h-[44px] !w-20 !min-w-0 shrink-0"
+                min={1}
               />
             </div>
-          </div>
-
-          <div className="rounded-xl border border-border/70 bg-background p-4 sm:p-5 space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-brand-dark">
-                <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />
-                Gele kaarten
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={addYellowCardRule}
-                className="min-h-[44px] w-full sm:w-auto gap-1"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                Drempel
-              </Button>
+            <p className="text-xs text-muted-foreground">Afwijkingen via een handmatige schorsing.</p>
+          </section>
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="season-reset" className="text-sm font-medium">Reset aan einde seizoen</Label>
+              <p className="text-xs text-muted-foreground">Gele en rode tellers wissen bij seizoenseinde.</p>
             </div>
-
-            {rules.yellow_card_rules.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-primary/15 px-3 py-2.5 text-sm text-muted-foreground">
-                Nog geen drempels. Voeg een regel toe.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                <div className="space-y-3 sm:hidden">
-                  {rules.yellow_card_rules.map((rule, index) => (
-                    <div
-                      key={`yellow-rule-mobile-${index}`}
-                      className="rounded-lg border border-primary/10 p-3 space-y-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-medium text-brand-dark">
-                          Drempel {index + 1}
-                        </p>
-                        <Button
-                          type="button"
-                          className="btn btn--icon btn--danger min-h-[44px] min-w-[44px]"
-                          onClick={() => removeYellowCardRule(index)}
-                          aria-label={`Drempel bij ${rule.card_count} gele kaarten verwijderen`}
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden />
-                        </Button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`yellow-count-mobile-${index}`}
-                            className="text-xs text-muted-foreground"
-                          >
-                            Vanaf (geel)
-                          </label>
-                          <Input
-                            id={`yellow-count-mobile-${index}`}
-                            type="number"
-                            inputMode="numeric"
-                            aria-label={`Vanaf ${rule.card_count} gele kaarten`}
-                            value={rule.card_count}
-                            onChange={(e) =>
-                              updateYellowCardRule(
-                                index,
-                                "card_count",
-                                parseInt(e.target.value, 10) || 1,
-                              )
-                            }
-                            className="min-h-[44px] w-full"
-                            min={1}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label
-                            htmlFor={`yellow-suspension-mobile-${index}`}
-                            className="text-xs text-muted-foreground"
-                          >
-                            Schorsing
-                          </label>
-                          <Input
-                            id={`yellow-suspension-mobile-${index}`}
-                            type="number"
-                            inputMode="numeric"
-                            aria-label={`Schorsing ${rule.suspension_matches} wedstrijden`}
-                            value={rule.suspension_matches}
-                            onChange={(e) =>
-                              updateYellowCardRule(
-                                index,
-                                "suspension_matches",
-                                parseInt(e.target.value, 10) || 0,
-                              )
-                            }
-                            className="min-h-[44px] w-full"
-                            min={0}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="hidden overflow-x-auto -mx-1 px-1 sm:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="min-w-[8rem]">Vanaf (gele kaarten)</TableHead>
-                        <TableHead className="min-w-[8rem]">Schorsing (wedstrijden)</TableHead>
-                        <TableHead className="w-[72px] text-center">Acties</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rules.yellow_card_rules.map((rule, index) => (
-                        <TableRow key={`yellow-rule-${index}`}>
-                          <TableCell className="align-middle">
-                            <Input
-                              id={`yellow-count-${index}`}
-                              type="number"
-                              inputMode="numeric"
-                              aria-label={`Vanaf ${rule.card_count} gele kaarten`}
-                              value={rule.card_count}
-                              onChange={(e) =>
-                                updateYellowCardRule(
-                                  index,
-                                  "card_count",
-                                  parseInt(e.target.value, 10) || 1,
-                                )
-                              }
-                              className="min-h-[44px] w-full max-w-[9rem]"
-                              min={1}
-                            />
-                          </TableCell>
-                          <TableCell className="align-middle">
-                            <Input
-                              id={`yellow-suspension-${index}`}
-                              type="number"
-                              inputMode="numeric"
-                              aria-label={`Schorsing ${rule.suspension_matches} wedstrijden`}
-                              value={rule.suspension_matches}
-                              onChange={(e) =>
-                                updateYellowCardRule(
-                                  index,
-                                  "suspension_matches",
-                                  parseInt(e.target.value, 10) || 0,
-                                )
-                              }
-                              className="min-h-[44px] w-full max-w-[9rem]"
-                              min={0}
-                            />
-                          </TableCell>
-                          <TableCell className="align-middle text-center">
-                            <div className="flex justify-center">
-                              <Button
-                                type="button"
-                                className="btn btn--icon btn--danger"
-                                onClick={() => removeYellowCardRule(index)}
-                                aria-label={`Drempel bij ${rule.card_count} gele kaarten verwijderen`}
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              </div>
-            )}
+            <Switch
+              id="season-reset"
+              checked={rules.reset_rules.reset_at_season_end}
+              onCheckedChange={(checked) => updateRules((current) => ({
+                ...current,
+                reset_rules: { ...current.reset_rules, reset_at_season_end: checked },
+              }))}
+              className="shrink-0"
+            />
           </div>
         </div>
+      </div>
 
-        {validationError && hasChanges ? (
-          <Alert variant="destructive" className="py-2">
-            <AlertCircle className="h-4 w-4" aria-hidden />
-            <AlertDescription className="text-sm">{validationError}</AlertDescription>
-          </Alert>
-        ) : null}
+      {validationError && hasChanges ? (
+        <Alert variant="destructive" className="py-2">
+          <AlertCircle className="h-4 w-4" aria-hidden />
+          <AlertDescription className="text-sm">{validationError}</AlertDescription>
+        </Alert>
+      ) : null}
+      {saveState === "saving" ? (
+        <p className="text-xs text-muted-foreground" aria-live="polite">Kaarttotalen worden herberekend…</p>
+      ) : null}
+    </div>
+  );
 
-        {saveState === "saving" ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground" aria-live="polite">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-            Kaarttotalen worden herberekend…
-          </div>
-        ) : null}
-      </CardContent>
+  if (embedded) return content;
+
+  return (
+    <Card className={PUBLIC_CARD_CLASS}>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-foreground">
+          <SectionIcon icon={ShieldAlert} />
+          Schorsingsregels
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-0">{content}</CardContent>
     </Card>
   );
 };

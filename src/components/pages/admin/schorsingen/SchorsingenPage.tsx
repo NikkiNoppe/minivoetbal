@@ -241,7 +241,7 @@ const AdminView: React.FC = memo(() => {
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <div className="border-t border-border p-3 sm:p-4">
-          <SuspensionRulesSettings />
+          <SuspensionRulesSettings embedded />
         </div>
       </details>
 
