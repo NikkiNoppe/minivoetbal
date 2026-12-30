@@ -222,16 +222,18 @@ const AdminFinancialPage: React.FC = () => {
                   <Calendar className="h-4 w-4" />
                   Maandrapport
                 </button>
-                {insuranceCost && (
-                  <button
-                    onClick={() => setInsuranceModalOpen(true)}
-                    className="btn btn--outline flex items-center gap-2 flex-1 justify-center min-w-[120px] max-w-full w-full min-h-[44px]"
-                    style={{ maxWidth: "100%", width: "100%" }}
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    Sportverzekering
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => insuranceCost && setInsuranceModalOpen(true)}
+                  disabled={!insuranceCost}
+                  aria-disabled={!insuranceCost}
+                  title={insuranceCost ? undefined : "Geen sportverzekering ingesteld voor deze competitie"}
+                  className="btn btn--outline flex items-center gap-2 flex-1 justify-center min-w-[120px] max-w-full w-full min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                  style={{ maxWidth: "100%", width: "100%" }}
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Sportverzekering
+                </button>
               </div>
             </div>
           </CardHeader>
