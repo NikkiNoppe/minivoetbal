@@ -161,3 +161,34 @@ describe("sportverzekering: voorstel aantal spelers", () => {
     expect(insuranceCountFromAmount(150, 0)).toBeNull();
   });
 });
+
+import { bookedInsuranceCount, summarizeInsuranceBatch } from "./suggestInsuranceCounts";
+
+describe("sportverzekering voor alle ploegen", () => {
+  it("boekt enkel ploegen met minstens 1 speler, aan 10 euro per speler", () => {
+    const s = summarizeInsuranceBatch(
+      [
+        { teamId: 1, playerCount: 15 },
+        { teamId: 2, playerCount: 0 },
+        { teamId: 3, playerCount: 2 },
+      ],
+      10,
+    );
+    expect(s.toBook.map((r) => r.teamId)).toEqual([1, 3]);
+    expect(s.toBook[0].amount).toBe(150);
+    expect(s.teamCount).toBe(2);
+    expect(s.playerCount).toBe(17);
+    expect(s.total).toBe(170);
+  });
+
+  it("telt al geboekte spelers van dit seizoen, niet van een vorig seizoen of andere ploeg", () => {
+    const tx = [
+      { team_id: 1, amount: 150, cost_settings: { name: "Sportverzekering" } },
+      { team_id: 1, amount: 20, cost_settings: { name: "Sportverzekering" } },
+      { team_id: 1, amount: 100, season_label: "2025-2026", cost_settings: { name: "Sportverzekering" } },
+      { team_id: 1, amount: 8, cost_settings: { name: "Zaalhuur" } },
+      { team_id: 2, amount: 50, cost_settings: { name: "Sportverzekering" } },
+    ];
+    expect(bookedInsuranceCount(tx, 1, 10)).toEqual({ count: 17, amount: 170 });
+  });
+});

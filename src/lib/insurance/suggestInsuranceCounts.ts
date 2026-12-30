@@ -107,3 +107,44 @@ export function suggestInsuranceCounts(input: InsuranceSuggestionInput): Insuran
     firstLockUntil,
   };
 }
+
+/** Aantal spelers dat dit seizoen al geboekt is voor een ploeg (som van de sportverzekeringsboekingen). */
+export function bookedInsuranceCount(
+  transactions: Array<{
+    team_id: number;
+    amount: number | null | undefined;
+    season_label?: string | null;
+    cost_settings?: { name?: string | null } | null;
+  }>,
+  teamId: number,
+  pricePerPlayer: number,
+): { count: number; amount: number } {
+  let count = 0;
+  let amount = 0;
+  for (const t of transactions) {
+    if (t.team_id !== teamId || !isInsuranceCostName(t.cost_settings?.name)) continue;
+    if (t.season_label != null && t.season_label !== "") continue;
+    const value = Number(t.amount) || 0;
+    amount += value;
+    count += insuranceCountFromAmount(value, pricePerPlayer) ?? 0;
+  }
+  return { count, amount: Math.round(amount * 100) / 100 };
+}
+
+export interface InsuranceBatchRow {
+  teamId: number;
+  playerCount: number;
+}
+
+/** Enkel ploegen met minstens 1 speler worden geboekt; totaal = som van aantal x tarief. */
+export function summarizeInsuranceBatch(rows: InsuranceBatchRow[], pricePerPlayer: number) {
+  const toBook = rows
+    .filter((r) => Number.isInteger(r.playerCount) && r.playerCount > 0)
+    .map((r) => ({ ...r, amount: insuranceTotal(r.playerCount, pricePerPlayer) }));
+  return {
+    toBook,
+    teamCount: toBook.length,
+    playerCount: toBook.reduce((s, r) => s + r.playerCount, 0),
+    total: Math.round(toBook.reduce((s, r) => s + r.amount, 0) * 100) / 100,
+  };
+}

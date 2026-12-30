@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
   Euro,
@@ -13,11 +13,15 @@ import {
   ChevronRight,
   RefreshCw,
   AlertCircle,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/layout";
 import { FinancialTeamDetailModal, FinancialSettingsModal } from "@/components/modals";
-import { FinancialMonthlyReportsModal } from "@/components/modals";
+import { FinancialMonthlyReportsModal, FinancialInsuranceModal } from "@/components/modals";
+import { costSettingsService } from "@/services/financial";
+import { withOrgQueryKey } from "@/lib/orgQueryKey";
+import { isInsuranceCostName } from "@/lib/insurance/suggestInsuranceCounts";
 import { monthlyReportsService } from "@/services/financial";
 import { useFinancialData } from "@/hooks/useFinancialData";
 import { prefetchTeamFinancialDetail } from "@/components/modals/financial/useTeamFinancialDetailModal";
@@ -111,14 +115,23 @@ TeamFinancialAmounts.displayName = "TeamFinancialAmounts";
 
 const AdminFinancialPage: React.FC = () => {
   const queryClient = useQueryClient();
-  const { organizationId } = useOrgQueryScope();
+  const { organizationId, orgQueryEnabled } = useOrgQueryScope();
   const [selectedTeam, setSelectedTeam] = useState<Team | null>(null);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [costListModalOpen, setCostListModalOpen] = useState(false);
   const [monthlyReportsModalOpen, setMonthlyReportsModalOpen] = useState(false);
+  const [insuranceModalOpen, setInsuranceModalOpen] = useState(false);
+
+  const { data: costSettings } = useQuery({
+    queryKey: withOrgQueryKey(["cost-settings"], organizationId),
+    queryFn: costSettingsService.getCostSettings,
+    enabled: orgQueryEnabled,
+  });
+  const insuranceCost = costSettings?.find((c) => isInsuranceCostName(c.name)) ?? null;
 
   const {
     teams,
+    transactions,
     calculateTeamFinances,
     formatCurrency,
     syncStatus,
@@ -209,6 +222,16 @@ const AdminFinancialPage: React.FC = () => {
                   <Calendar className="h-4 w-4" />
                   Maandrapport
                 </button>
+                {insuranceCost && (
+                  <button
+                    onClick={() => setInsuranceModalOpen(true)}
+                    className="btn btn--outline flex items-center gap-2 flex-1 justify-center min-w-[120px] max-w-full w-full min-h-[44px]"
+                    style={{ maxWidth: "100%", width: "100%" }}
+                  >
+                    <ShieldCheck className="h-4 w-4" />
+                    Sportverzekering
+                  </button>
+                )}
               </div>
             </div>
           </CardHeader>
@@ -373,6 +396,19 @@ const AdminFinancialPage: React.FC = () => {
       <FinancialTeamDetailModal open={teamModalOpen} onOpenChange={handleTeamModalChange} team={selectedTeam} />
 
       <FinancialSettingsModal open={costListModalOpen} onOpenChange={handleCostListModalChange} />
+
+      {insuranceCost && (
+        <FinancialInsuranceModal
+          open={insuranceModalOpen}
+          onOpenChange={(open) => {
+            setInsuranceModalOpen(open);
+            if (!open) void refreshInstantly();
+          }}
+          teams={teams ?? []}
+          transactions={transactions}
+          insuranceCost={insuranceCost}
+        />
+      )}
 
       <FinancialMonthlyReportsModal
         open={monthlyReportsModalOpen}

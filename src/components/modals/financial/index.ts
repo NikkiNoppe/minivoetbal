@@ -12,3 +12,4 @@ export * from './financial-settings-modal';
 
 
 
+export * from './financial-insurance-modal';
