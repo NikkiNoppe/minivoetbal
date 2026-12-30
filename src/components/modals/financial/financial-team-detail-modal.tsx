@@ -10,10 +10,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { costSettingsService, invalidateFinancialTransactionQueries } from "@/services/financial";
 import { computeCurrentBalance, amountToTopUp } from "@/services/financial/teamCostCategories";
+import { getTargetTeamCapital } from "@/config/organizationFinancials";
 import { useFinancialData } from "@/hooks/useFinancialData";
 import { useTeamFinancialDetailModal } from "./useTeamFinancialDetailModal";
 import { useToast } from "@/hooks/use-toast";
-import { useOrgQueryScope } from "@/hooks/useOrganization";
+import { useOrganization, useOrgQueryScope } from "@/hooks/useOrganization";
 import { withOrgQueryKey } from "@/lib/orgQueryKey";
 import { Plus, Euro, TrendingDown, TrendingUp, Trash2, Edit2, ChevronDown, Loader2, CalendarIcon, RefreshCw, AlertCircle } from "lucide-react";
 import { formatDateShort, getCurrentDate } from "@/lib/dateUtils";
@@ -45,6 +46,7 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { organizationId, orgQueryEnabled } = useOrgQueryScope();
+  const { organizationSlug } = useOrganization();
   const { calculateTeamFinances, formatCurrency } = useFinancialData({
     enableSync: false,
   });
@@ -87,6 +89,8 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
   }, [transactionsFetched, transactionsPlaceholder, teamTransactions]);
 
   const currentBalance = balanceFromTeamQuery ?? finances?.currentBalance ?? null;
+  const targetTeamCapital = getTargetTeamCapital(organizationSlug);
+  const amountStillToDeposit = amountToTopUp(currentBalance ?? 0, targetTeamCapital);
   const isBalanceLoading =
     currentBalance === null && (loadingTransactions || (!finances && !transactionsFetched));
 
@@ -414,9 +418,9 @@ export const FinancialTeamDetailModal: React.FC<FinancialTeamDetailModalProps> =
                     >
                       {formatCurrency(currentBalance ?? 0)}
                     </div>
-                    {amountToTopUp(currentBalance ?? 0) > 0 ? (
+                    {amountStillToDeposit > 0 ? (
                       <p className="text-xs text-muted-foreground mt-1">
-                        Nog te storten: {formatCurrency(amountToTopUp(currentBalance ?? 0))}
+                        Nog te storten: {formatCurrency(amountStillToDeposit)}
                       </p>
                     ) : null}
                   </div>
